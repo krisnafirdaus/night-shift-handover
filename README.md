@@ -2,18 +2,20 @@
 
 Turns a hotel's structured front-desk events and free-text night log into a handover the morning manager can act on in 60 seconds. Every item links to the log entries behind it.
 
-- **Browser view:** not deployed yet
-- **API:** `POST /handover` on the same host
+- **Browser view:** https://night-shift-handover-one.vercel.app
+- **API:** `POST https://night-shift-handover-one.vercel.app/handover`
 
 ## Try it
 
+This takes the sample input from the server and asks for the 30 May handover:
+
 ```bash
-jq -n --slurpfile d data/events.json --rawfile prose data/night-logs.md --arg day 2026-05-30 \
-  '{hotel: $d[0].hotel, events: $d[0].events, proseText: $prose, morningDate: $day}' |
-curl -sS -X POST "$HOST/handover" -H 'content-type: application/json' --data-binary @-
+HOST=https://night-shift-handover-one.vercel.app
+curl -s $HOST/sample | jq '{hotel, events, proseText, morningDate: "2026-05-30"}' |
+  curl -sS -X POST $HOST/handover -H 'content-type: application/json' --data-binary @-
 ```
 
-A new log takes two model calls. In my runs the first answer took 25 to 46 seconds; repeats of the same input come from memory.
+A new log takes two model calls: 20 to 70 seconds in my runs. Repeats usually come from memory in under a second. The host runs several copies of the server, and a copy that has not seen the log reads it again.
 
 ## Run it locally
 

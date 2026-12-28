@@ -27,11 +27,15 @@ With the reasoning step on, no free model answered within 75 seconds.
 
 Free is right for a test with invented data and wrong for production:
 
-- Free models have a daily request limit, and a new handover needs at least two requests. When the limit is reached, a new log gets a `502`.
+- Free models allow 50 requests a day on an account without purchased credit, and a new handover needs at least two. When the limit is reached, a new log gets a `502`.
 - Different models may answer after a restart, so wording can change. State and priority come from code, but they rest on what the model read.
 - Some providers may train on what they receive. Real guest data needs a paid model with a no-training, no-retention agreement.
 
 `OPENROUTER_MODELS` changes the list without a code change.
+
+## Hosting
+
+Vercel, deployed from the command line. It allows 300 seconds per request, enough for the slowest case of 170 (110 to read the log, 60 to word it), and it needs no idle-time restart of a minute or more. `src/server.ts` only starts the server because Vercel refuses an entry file that also exports something. The `Dockerfile` runs the same service anywhere else.
 
 ## Browser view
 
@@ -80,7 +84,7 @@ Still open: there is no login, so anyone with the URL can use up the model quota
 
 ## Consistency
 
-I ran the sample for both mornings, and an Indonesian log the prompt was not written for, on three freshly started servers. Each time the items, states, priorities and sources were identical. Only the wording changed. Between restarts, repeats come from the cache and are identical in full.
+I ran the sample for both mornings, and an Indonesian log the prompt was not written for, on three freshly started servers. Each time the items, states, priorities and sources were identical. Only the wording changed. The deployed service gave the same structure as the local runs, and so did three repeats of each morning. A repeat answered from the cache is identical in full.
 
 ## Known limits
 
@@ -88,7 +92,7 @@ I ran the sample for both mornings, and an Indonesian log the prompt was not wri
 - Two similar issues in the same room, such as two unpaid deposits, can be joined into one.
 - Priority for structured events uses the event type and a few English phrases. An event described in another language still appears, but may be ranked `pending` instead of `act`.
 - A log that names no night is shown under the chosen morning with a flag.
-- The cache is in memory. After a restart the log is read again, and wording may differ.
+- The cache and the rate limit are in memory, and the host runs several copies of the server. A copy that has not seen a log reads it again, so wording may differ and quota is used twice. A shared store would fix both.
 - A name that is written differently, such as a surname in Chinese and in English, is treated as two guests. That shows two items instead of hiding one.
 - An issue without a room is joined across nights only when the wording overlaps, so a differently worded update shows as a second item.
 - A misleading sentence that uses only true words from its entry can pass the check. In live runs on an Indonesian log, "tolong ditagih" (please chase the vendor) became "to be billed", and a guest moved from 305 to 307 was once described as moved to 305. The sample log had no such error in the last run, which I read line by line. A stronger model is the first thing to change.
