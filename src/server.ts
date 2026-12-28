@@ -1,8 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import rateLimit from "@fastify/rate-limit";
-import serveStatic from "@fastify/static";
 import Fastify, { type FastifyError, type FastifyServerOptions } from "fastify";
 import { z } from "zod";
 import { wordThreads } from "./compose.ts";
@@ -12,11 +10,16 @@ import { extractNotes } from "./prose.ts";
 import { HandoverRequest } from "./schema.ts";
 import { addDays, localDate } from "./shift.ts";
 
-const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
+// Each path is written out in full, because hosts that bundle the server only ship files they can see being read.
+const page = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+const fonts: Record<string, Buffer> = {
+  "atkinson-hyperlegible-next-latin.woff2": readFileSync(new URL("../web/fonts/atkinson-hyperlegible-next-latin.woff2", import.meta.url)),
+  "atkinson-hyperlegible-next-latin-ext.woff2": readFileSync(new URL("../web/fonts/atkinson-hyperlegible-next-latin-ext.woff2", import.meta.url)),
+};
 
 function loadSample() {
-  const { hotel, events } = JSON.parse(readFileSync(path("../data/events.json"), "utf8"));
-  const proseText = readFileSync(path("../data/night-logs.md"), "utf8");
+  const { hotel, events } = JSON.parse(readFileSync(new URL("../data/events.json", import.meta.url), "utf8"));
+  const proseText = readFileSync(new URL("../data/night-logs.md", import.meta.url), "utf8");
   // An entry logged after 07:00 belongs to the next morning.
   const mornings = events.map((e: { timestamp: string }) => addDays(localDate(Date.parse(e.timestamp) - 7 * 3_600_000, hotel.timezone), 1)).sort();
   const days: string[] = [];
@@ -26,8 +29,7 @@ function loadSample() {
 
 /** Allows only the page's own script and style, by hash, and no other origin. */
 function contentSecurityPolicy() {
-  const html = readFileSync(path("../web/index.html"), "utf8");
-  const hash = (tag: string) => `'sha256-${createHash("sha256").update(html.split(`<${tag}>`)[1]!.split(`</${tag}>`)[0]!).digest("base64")}'`;
+  const hash = (tag: string) => `'sha256-${createHash("sha256").update(page.split(`<${tag}>`)[1]!.split(`</${tag}>`)[0]!).digest("base64")}'`;
   return `default-src 'none'; script-src ${hash("script")}; style-src ${hash("style")}; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 }
 
@@ -59,7 +61,12 @@ export function buildServer(options: { logger?: FastifyServerOptions["logger"]; 
     return reply.code(status).send({ error: { code, message: status === 500 ? "The handover could not be generated." : err.message } });
   });
 
-  app.register(serveStatic, { root: path("../web") });
+  app.get("/", async (_req, reply) => reply.type("text/html; charset=utf-8").send(page));
+  app.get<{ Params: { file: string } }>("/fonts/:file", async (req, reply) => {
+    const font = Object.hasOwn(fonts, req.params.file) ? fonts[req.params.file] : undefined;
+    if (!font) return reply.callNotFound();
+    return reply.type("font/woff2").header("cache-control", "public, max-age=31536000, immutable").send(font);
+  });
   app.get("/health", async () => ({ ok: true }));
   app.get("/sample", async () => sample);
 
