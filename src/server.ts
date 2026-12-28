@@ -95,7 +95,8 @@ export function buildServer(options: { logger?: FastifyServerOptions["logger"]; 
   return app;
 }
 
-// Vercel imports this file instead of running it.
+// Vercel imports this file instead of running it, and waits for the import to finish before it accepts requests.
+// Awaiting listen() here would make the two wait for each other.
 if (import.meta.main || process.env.VERCEL) {
-  await buildServer().listen({ port: Number(process.env.PORT ?? 3000), host: "0.0.0.0" });
+  void buildServer().listen({ port: Number(process.env.PORT ?? 3000), host: "0.0.0.0" });
 }
