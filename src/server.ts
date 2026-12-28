@@ -70,7 +70,7 @@ export function buildServer(options: { logger?: FastifyServerOptions["logger"]; 
       } catch (err) {
         if (!(err instanceof GenerationError)) throw err;
         child.error({ code: err.code, cause: (err.cause as Error | undefined)?.message }, "handover.failed");
-        return reply.code(502).send({ error: { code: err.code, message: "The written log could not be read, so no handover was produced. This does not mean the night was quiet." } });
+        return reply.code(502).send({ error: { code: err.code, message: "The written log could not be read, so no handover was produced." } });
       }
     });
   });

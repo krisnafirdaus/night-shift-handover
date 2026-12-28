@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Morning handover</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f3ef;
+    --surface: #ffffff;
+    --source-bg: #f5f6f7;
+    --text: #1a1d21;
+    --muted: #4c5560;
+    --border: #c8ced5;
+    --border-strong: #5c6672;
+    --focus: #0a4f9e;
+    --link: #0a4a91;
+    --act-bg: #7c1518;
+    --act-text: #ffffff;
+    --act-border: #7c1518;
+    --pending-accent: #3e4b59;
+    --pending-head-bg: #e9edf1;
+    --info-accent: #7a848e;
+    --count-bg: #ffffff;
+    --count-text: #20252b;
+    --label-bg: #e9edf1;
+    --label-text: #20262c;
+    --label-border: #aab4bf;
+    --button-bg: #20272f;
+    --button-text: #ffffff;
+    --button-border: #20272f;
+    --flag-bg: #fff6dc;
+    --flag-text: #3b2d00;
+    --flag-border: #8a5b00;
+    --warn-bg: #fff6dc;
+    --warn-text: #3b2d00;
+    --warn-border: #8a5b00;
+    --warn-title: #5e3d00;
+    --alert-bg: #fcebe9;
+    --alert-text: #4a100c;
+    --alert-border: #a4281e;
+    --alert-title: #65120d;
+    --status-bg: #eaf1fb;
+    --status-text: #14365f;
+    --status-border: #8eabc9;
+    --noitems-bg: #f0f1f3;
+    --noitems-text: #2b3036;
+    --noitems-border: #6b7682;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101316;
+      --surface: #191d22;
+      --source-bg: #12161a;
+      --text: #edf1f5;
+      --muted: #b3bec9;
+      --border: #3c4651;
+      --border-strong: #8492a0;
+      --focus: #8ec5ff;
+      --link: #9ccbff;
+      --act-bg: #ffb7b0;
+      --act-text: #2c0605;
+      --act-border: #ffb7b0;
+      --pending-accent: #a8b7c7;
+      --pending-head-bg: #222931;
+      --info-accent: #7e8c9a;
+      --count-bg: #101316;
+      --count-text: #edf1f5;
+      --label-bg: #28313a;
+      --label-text: #e8edf2;
+      --label-border: #5e6c7a;
+      --button-bg: #e8edf2;
+      --button-text: #11161b;
+      --button-border: #e8edf2;
+      --flag-bg: #332b17;
+      --flag-text: #f6e7bd;
+      --flag-border: #d9aa4e;
+      --warn-bg: #352b12;
+      --warn-text: #f7e7b5;
+      --warn-border: #d9a94a;
+      --warn-title: #ffd77a;
+      --alert-bg: #3a1815;
+      --alert-text: #ffdad5;
+      --alert-border: #ff9488;
+      --alert-title: #ffc2ba;
+      --status-bg: #16263a;
+      --status-text: #d3e5ff;
+      --status-border: #5b84b5;
+      --noitems-bg: #20262c;
+      --noitems-text: #e4e9ef;
+      --noitems-border: #8f9ba7;
+    }
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  html { font-size: 16px; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .page {
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 24px 16px 48px;
+  }
+
+  .masthead { margin-bottom: 20px; }
+
+  h1 {
+    margin: 0;
+    font-size: 1.5rem;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+
+  .hotel-name {
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-bottom: 18px;
+  }
+
+  .controls label {
+    font-weight: 700;
+  }
+
+  select {
+    font: inherit;
+    font-size: 1rem;
+    min-height: 44px;
+    max-width: 100%;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  select:disabled { cursor: not-allowed; }
+
+  button {
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 700;
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 1px solid var(--button-border);
+    border-radius: 6px;
+    background: var(--button-bg);
+    color: var(--button-text);
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .status {
+    margin: 0 0 18px;
+    padding: 12px 14px;
+    border: 1px solid var(--status-border);
+    border-left-width: 5px;
+    border-radius: 6px;
+    background: var(--status-bg);
+    color: var(--status-text);
+    font-weight: 600;
+  }
+
+  .alert {
+    margin: 0 0 18px;
+    padding: 16px;
+    border: 1px solid var(--alert-border);
+    border-left-width: 6px;
+    border-radius: 8px;
+    background: var(--alert-bg);
+    color: var(--alert-text);
+  }
+
+  .alert-title {
+    margin: 0 0 4px;
+    color: var(--alert-title);
+    font-size: 1.0625rem;
+    font-weight: 700;
+  }
+
+  .alert-text { margin: 0; }
+
+  .alert-detail {
+    margin: 10px 0 0;
+    padding: 8px 10px;
+    border-left: 2px solid var(--alert-border);
+    background: var(--surface);
+    color: var(--text);
+    border-radius: 0 4px 4px 0;
+  }
+
+  .alert button { margin-top: 14px; }
+
+  .warnings {
+    margin: 0 0 20px;
+    padding: 12px 14px;
+    border: 1px solid var(--warn-border);
+    border-left-width: 5px;
+    border-radius: 8px;
+    background: var(--warn-bg);
+    color: var(--warn-text);
+  }
+
+  .warnings-title {
+    margin: 0 0 4px;
+    color: var(--warn-title);
+    font-weight: 700;
+  }
+
+  .warnings-list {
+    margin: 0;
+    padding-left: 20px;
+  }
+
+  .warnings-list li + li { margin-top: 4px; }
+
+  .no-items {
+    margin: 0 0 20px;
+    padding: 12px 14px;
+    border: 1px solid var(--noitems-border);
+    border-left-width: 5px;
+    border-radius: 8px;
+    background: var(--noitems-bg);
+    color: var(--noitems-text);
+    font-weight: 600;
+  }
+
+  .section {
+    margin: 0 0 20px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    overflow: hidden;
+  }
+
+  .section:last-child { margin-bottom: 0; }
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .section-head h2 {
+    margin: 0;
+    font-size: 1.0625rem;
+    line-height: 1.3;
+    font-weight: 600;
+  }
+
+  .count {
+    flex: none;
+    min-width: 2.1em;
+    padding: 1px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: var(--count-bg);
+    color: var(--count-text);
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.4;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .section-act {
+    border: 2px solid var(--act-border);
+    border-left-width: 8px;
+  }
+
+  .section-act .section-head {
+    padding: 12px 16px;
+    border-bottom-color: var(--act-border);
+    background: var(--act-bg);
+    color: var(--act-text);
+  }
+
+  .section-act .section-head h2 {
+    font-size: 1.375rem;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+  }
+
+  .section-act .count {
+    border-color: currentColor;
+    background: transparent;
+    color: inherit;
+    font-size: 0.9375rem;
+  }
+
+  .section-pending {
+    border-left: 5px solid var(--pending-accent);
+  }
+
+  .section-pending .section-head {
+    background: var(--pending-head-bg);
+  }
+
+  .section-pending .section-head h2 {
+    font-size: 1.1875rem;
+    font-weight: 700;
+  }
+
+  .section-info {
+    border-left: 2px solid var(--info-accent);
+  }
+
+  .section-info .section-head h2 {
+    font-weight: 600;
+  }
+
+  .nothing {
+    margin: 0;
+    padding: 14px 16px;
+    color: var(--muted);
+  }
+
+  .item-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .item {
+    padding: 14px 16px 16px;
+    border-top: 1px solid var(--border);
+  }
+
+  .item:first-child { border-top: 0; }
+
+  .item-text {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  .section-act .item-text { font-weight: 600; }
+  .section-pending .item-text { font-weight: 500; }
+
+  .item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin-top: 8px;
+  }
+
+  .state-label {
+    display: inline-block;
+    max-width: 100%;
+    padding: 2px 8px;
+    border: 1px solid var(--label-border);
+    border-radius: 4px;
+    background: var(--label-bg);
+    color: var(--label-text);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .last-update {
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+
+  .flag {
+    margin: 8px 0 0;
+    padding: 6px 10px;
+    border-left: 3px solid var(--flag-border);
+    border-radius: 0 4px 4px 0;
+    background: var(--flag-bg);
+    color: var(--flag-text);
+    font-size: 0.9375rem;
+    line-height: 1.45;
+  }
+
+  .source-details { margin-top: 10px; }
+
+  .source-details summary {
+    display: list-item;
+    width: fit-content;
+    max-width: 100%;
+    margin-left: -4px;
+    padding: 3px 4px;
+    border-radius: 4px;
+    color: var(--link);
+    font-size: 0.9375rem;
+    font-weight: 700;
+    line-height: 1.4;
+    cursor: pointer;
+  }
+
+  .source-details summary:hover { text-decoration: underline; }
+
+  .source-list {
+    display: grid;
+    gap: 10px;
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .source {
+    min-width: 0;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--source-bg);
+  }
+
+  .source-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+
+  .ref-id {
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+
+  .source-kind,
+  .source-status {
+    padding: 0 6px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+
+  .source-kind { font-weight: 600; }
+
+  .missing-label {
+    color: var(--alert-title);
+    font-weight: 700;
+  }
+
+  .source-text {
+    margin: 8px 0 0;
+    color: var(--text);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 420px) {
+    .page { padding: 18px 12px 40px; }
+    .item { padding: 13px 12px 14px; }
+    .section-act .section-head { padding: 11px 12px; }
+    .section-head { padding: 9px 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="masthead">
+    <h1>Morning handover</h1>
+    <p id="hotel-name" class="hotel-name" hidden></p>
+  </header>
+  <main>
+    <div class="controls">
+      <label for="morning">Morning</label>
+      <select id="morning" disabled></select>
+    </div>
+    <p id="status" class="status" role="status" hidden></p>
+    <div id="alerts"></div>
+    <div id="results"></div>
+  </main>
+</div>
+<script>
+(function () {
+  'use strict';
+
+  var select = document.getElementById('morning');
+  var hotelName = document.getElementById('hotel-name');
+  var statusEl = document.getElementById('status');
+  var alertsEl = document.getElementById('alerts');
+  var resultsEl = document.getElementById('results');
+
+  var WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  var STATE_LABELS = {
+    still_open: 'Still open',
+    newly_resolved: 'Newly resolved',
+    new_tonight: 'New tonight',
+    resolved_earlier: 'Resolved earlier'
+  };
+
+  var GROUPS = [
+    { key: 'act', title: 'Act now', className: 'section-act', headingId: 'act-heading' },
+    { key: 'pending', title: 'Pending', className: 'section-pending', headingId: 'pending-heading' },
+    { key: 'fyi', title: 'For information', className: 'section-info', headingId: 'info-heading' }
+  ];
+
+  var state = {
+    sample: null,
+    sampleSeq: 0,
+    sampleController: null,
+    handoverSeq: 0,
+    handoverController: null,
+    failure: null
+  };
+
+  function make(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function textOf(value) {
+    return value === null || value === undefined ? '' : String(value);
+  }
+
+  function isAbortError(error) {
+    return !!error && error.name === 'AbortError';
+  }
+
+  function parseIsoDate(value) {
+    if (typeof value !== 'string') return null;
+    var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) return null;
+    var year = Number(match[1]);
+    var month = Number(match[2]);
+    var day = Number(match[3]);
+    var date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+    return date;
+  }
+
+  function formatLongDate(value) {
+    var date = parseIsoDate(value);
+    if (!date) return textOf(value);
+    return WEEKDAYS[date.getUTCDay()] + ' ' + date.getUTCDate() + ' ' + MONTHS[date.getUTCMonth()] + ' ' + date.getUTCFullYear();
+  }
+
+  function formatShortDate(value) {
+    var date = parseIsoDate(value);
+    if (!date) return textOf(value);
+    return WEEKDAYS[date.getUTCDay()] + ' ' + date.getUTCDate() + ' ' + MONTHS[date.getUTCMonth()];
+  }
+
+  function stateLabel(value) {
+    var key = textOf(value);
+    if (Object.prototype.hasOwnProperty.call(STATE_LABELS, key)) return STATE_LABELS[key];
+    return key.replace(/_/g, ' ');
+  }
+
+  function sourceKindLabel(value) {
+    if (value === 'event') return 'system event';
+    if (value === 'prose') return 'written log';
+    return 'source';
+  }
+
+  function setStatus(message) {
+    if (message) {
+      statusEl.textContent = message;
+      statusEl.hidden = false;
+    } else {
+      statusEl.hidden = true;
+      statusEl.textContent = '';
+    }
+  }
+
+  function clearAlert() {
+    alertsEl.replaceChildren();
+  }
+
+  function clearResults() {
+    resultsEl.replaceChildren();
+  }
+
+  function setHotelName(name) {
+    var value = textOf(name);
+    if (value) {
+      hotelName.textContent = value;
+      hotelName.hidden = false;
+    } else {
+      hotelName.textContent = '';
+      hotelName.hidden = true;
+    }
+  }
+
+  function RequestFailure(detail) {
+    this.name = 'RequestFailure';
+    this.detail = detail;
+    this.message = detail;
+  }
+  RequestFailure.prototype = Object.create(Error.prototype);
+  RequestFailure.prototype.constructor = RequestFailure;
+
+  async function readErrorMessage(response) {
+    var raw = '';
+    try {
+      raw = await response.text();
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      return '';
+    }
+    if (!raw) return '';
+    try {
+      var parsed = JSON.parse(raw);
+      if (parsed && parsed.error && typeof parsed.error.message === 'string') {
+        var message = parsed.error.message.trim();
+        if (message) return message;
+      }
+    } catch (error) {
+      return '';
+    }
+    return '';
+  }
+
+  async function requestJson(path, options) {
+    var response;
+    try {
+      response = await fetch(path, options);
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      throw new RequestFailure('The server could not be reached.');
+    }
+    if (!response.ok) {
+      var message = await readErrorMessage(response);
+      throw new RequestFailure(message || ('The server responded with HTTP ' + response.status + '.'));
+    }
+    try {
+      return await response.json();
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      throw new RequestFailure('The server response was not valid JSON.');
+    }
+  }
+
+  function isValidSample(data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+    if (!data.hotel || typeof data.hotel !== 'object' || Array.isArray(data.hotel)) return false;
+    if (!Array.isArray(data.mornings) || data.mornings.length === 0) return false;
+    if (data.events !== undefined && !Array.isArray(data.events)) return false;
+    if (data.proseText !== undefined && typeof data.proseText !== 'string') return false;
+    for (var i = 0; i < data.mornings.length; i += 1) {
+      if (typeof data.mornings[i] !== 'string' || data.mornings[i] === '') return false;
+    }
+    return true;
+  }
+
+  function cancelHandover() {
+    state.handoverSeq += 1;
+    if (state.handoverController) {
+      state.handoverController.abort();
+      state.handoverController = null;
+    }
+  }
+
+  function populateMornings(mornings) {
+    var fragment = document.createDocumentFragment();
+    for (var i = 0; i < mornings.length; i += 1) {
+      var option = document.createElement('option');
+      option.value = mornings[i];
+      option.textContent = formatLongDate(mornings[i]);
+      fragment.appendChild(option);
+    }
+    select.replaceChildren(fragment);
+  }
+
+  async function loadSample() {
+    var seq = ++state.sampleSeq;
+    if (state.sampleController) state.sampleController.abort();
+    var controller = new AbortController();
+    state.sampleController = controller;
+    cancelHandover();
+
+    state.sample = null;
+    state.failure = null;
+    clearAlert();
+    clearResults();
+    setHotelName('');
+    select.replaceChildren();
+    select.disabled = true;
+    setStatus('Loading mornings...');
+
+    try {
+      var data = await requestJson('/sample', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+        signal: controller.signal
+      });
+      if (seq !== state.sampleSeq) return;
+      if (!isValidSample(data)) throw new RequestFailure('The server returned an unexpected response.');
+
+      state.sample = data;
+      populateMornings(data.mornings);
+      select.disabled = false;
+      setHotelName(data.hotel.name);
+      select.selectedIndex = select.options.length - 1;
+      requestHandover(select.value);
+    } catch (error) {
+      if (seq !== state.sampleSeq) return;
+      if (isAbortError(error)) return;
+      showFailure({ kind: 'sample' }, error);
+    }
+  }
+
+  async function requestHandover(morningDate) {
+    if (!state.sample) return;
+    var sample = state.sample;
+    var seq = ++state.handoverSeq;
+    if (state.handoverController) state.handoverController.abort();
+    var controller = new AbortController();
+    state.handoverController = controller;
+
+    state.failure = null;
+    clearAlert();
+    clearResults();
+    setStatus('Preparing the handover for ' + formatShortDate(morningDate) + '...');
+
+    var payload = {
+      hotel: sample.hotel,
+      events: Array.isArray(sample.events) ? sample.events : [],
+      proseText: typeof sample.proseText === 'string' ? sample.proseText : '',
+      morningDate: morningDate
+    };
+
+    try {
+      var data = await requestJson('/handover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+      if (seq !== state.handoverSeq || state.sample !== sample) return;
+      if (!data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.items)) {
+        throw new RequestFailure('The server returned an unexpected response.');
+      }
+      var fragment = buildHandover(data);
+      resultsEl.replaceChildren(fragment);
+      setStatus('');
+    } catch (error) {
+      if (seq !== state.handoverSeq || state.sample !== sample) return;
+      if (isAbortError(error)) return;
+      showFailure({ kind: 'handover', date: morningDate }, error);
+    }
+  }
+
+  function showFailure(failure, error) {
+    state.failure = failure;
+    setStatus('');
+    clearResults();
+    clearAlert();
+
+    var box = make('div', 'alert');
+    box.setAttribute('role', 'alert');
+    box.appendChild(make('p', 'alert-title', 'The handover could not be generated.'));
+    box.appendChild(make('p', 'alert-text', 'This does not mean the night was quiet.'));
+
+    var detail = error && typeof error.detail === 'string' ? error.detail : '';
+    if (detail) box.appendChild(make('p', 'alert-detail', detail));
+
+    var retry = make('button', '', 'Try again');
+    retry.type = 'button';
+    retry.addEventListener('click', function () {
+      if (state.failure !== failure) return;
+      if (failure.kind === 'sample') {
+        loadSample();
+      } else {
+        requestHandover(failure.date);
+      }
+    });
+    box.appendChild(retry);
+    alertsEl.appendChild(box);
+  }
+
+  function buildWarnings(warnings) {
+    var section = make('section', 'warnings');
+    section.setAttribute('aria-label', 'Warnings');
+    section.appendChild(make('p', 'warnings-title', 'Warnings'));
+    var list = make('ul', 'warnings-list');
+    for (var i = 0; i < warnings.length; i += 1) {
+      list.appendChild(make('li', '', textOf(warnings[i])));
+    }
+    section.appendChild(list);
+    return section;
+  }
+
+  function buildSource(ref, sources) {
+    var key = textOf(ref);
+    var li = make('li', 'source');
+    var meta = make('div', 'source-meta');
+    meta.appendChild(make('code', 'ref-id', key));
+
+    var source = Object.prototype.hasOwnProperty.call(sources, key) ? sources[key] : null;
+    if (!source || typeof source !== 'object' || Array.isArray(source)) {
+      li.className = 'source source-missing';
+      meta.appendChild(make('span', 'missing-label', 'Source missing'));
+      li.appendChild(meta);
+      return li;
+    }
+
+    meta.appendChild(make('span', 'source-when', textOf(source.when)));
+    meta.appendChild(make('span', 'source-kind', sourceKindLabel(source.kind)));
+    meta.appendChild(make('span', 'source-status', textOf(source.status)));
+    li.appendChild(meta);
+    li.appendChild(make('p', 'source-text', textOf(source.text)));
+    return li;
+  }
+
+  function buildItem(item, sources) {
+    var li = make('li', 'item');
+    li.appendChild(make('p', 'item-text', textOf(item.text)));
+
+    var meta = make('div', 'item-meta');
+    meta.appendChild(make('span', 'state-label', stateLabel(item.state)));
+    if (item.lastUpdate) meta.appendChild(make('span', 'last-update', 'Last update: ' + textOf(item.lastUpdate)));
+    li.appendChild(meta);
+
+    var flags = Array.isArray(item.flags) ? item.flags : [];
+    for (var i = 0; i < flags.length; i += 1) {
+      var flag = flags[i];
+      var detail = flag && typeof flag === 'object' ? textOf(flag.detail) : '';
+      li.appendChild(make('p', 'flag', 'Check: ' + detail));
+    }
+
+    var refs = Array.isArray(item.refs) ? item.refs : [];
+    var details = document.createElement('details');
+    details.className = 'source-details';
+    details.appendChild(make('summary', '', 'Show source (' + refs.length + ')'));
+    var sourceList = make('ol', 'source-list');
+    for (var j = 0; j < refs.length; j += 1) {
+      sourceList.appendChild(buildSource(refs[j], sources));
+    }
+    details.appendChild(sourceList);
+    li.appendChild(details);
+    return li;
+  }
+
+  function buildSection(group, items, sources) {
+    var section = make('section', 'section ' + group.className);
+    section.setAttribute('aria-labelledby', group.headingId);
+    section.setAttribute('data-priority', group.key);
+
+    var header = make('div', 'section-head');
+    var heading = make('h2', '', group.title);
+    heading.id = group.headingId;
+    header.appendChild(heading);
+    var count = make('span', 'count', String(items.length));
+    count.setAttribute('aria-label', items.length === 1 ? '1 item' : items.length + ' items');
+    header.appendChild(count);
+    section.appendChild(header);
+
+    if (items.length === 0) {
+      section.appendChild(make('p', 'nothing', 'Nothing here.'));
+    } else {
+      var list = make('ul', 'item-list');
+      for (var i = 0; i < items.length; i += 1) {
+        list.appendChild(buildItem(items[i], sources));
+      }
+      section.appendChild(list);
+    }
+    return section;
+  }
+
+  function buildHandover(data) {
+    var fragment = document.createDocumentFragment();
+    var warnings = Array.isArray(data.warnings) ? data.warnings : [];
+    if (warnings.length > 0) fragment.appendChild(buildWarnings(warnings));
+
+    var items = data.items;
+    if (items.length === 0) {
+      fragment.appendChild(make('p', 'no-items', 'No items were produced. Check the warnings above.'));
+    }
+
+    var sources = data.sources && typeof data.sources === 'object' && !Array.isArray(data.sources) ? data.sources : {};
+    var buckets = { act: [], pending: [], fyi: [] };
+    for (var i = 0; i < items.length; i += 1) {
+      var raw = items[i];
+      var item = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+      var key = item.priority === 'act' || item.priority === 'pending' || item.priority === 'fyi' ? item.priority : 'pending';
+      buckets[key].push(item);
+    }
+
+    for (var j = 0; j < GROUPS.length; j += 1) {
+      fragment.appendChild(buildSection(GROUPS[j], buckets[GROUPS[j].key], sources));
+    }
+    return fragment;
+  }
+
+  select.addEventListener('change', function () {
+    if (!state.sample) return;
+    requestHandover(select.value);
+  });
+
+  loadSample();
+}());
+</script>
+</body>
+</html>
