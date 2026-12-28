@@ -47,6 +47,8 @@ export type HandoverItem = {
   refs: string[];
   rooms: string[];
   flags: Flag[];
+  /** When the newest entry behind this item was logged. */
+  lastUpdate: string;
 };
 
 export type Source = { text: string; kind: "event" | "prose"; when: string; status: string };
