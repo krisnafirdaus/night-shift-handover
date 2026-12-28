@@ -15,13 +15,27 @@ I chose this over giving a model the whole job because repeated requests must ag
 
 ## Model
 
-OpenRouter's free models, tried in order until one returns output that matches the schema. Free is right for a test with invented data and wrong for production:
+OpenRouter's free models, tried in order until one returns output that matches the schema. I chose the order by measuring them on the sample log:
+
+| Model | Result |
+|---|---|
+| Nemotron 3.5 Super, no reasoning step | Read all 9 notes in 23 to 42 seconds. Used first |
+| Nemotron 3.5 Lightning, no reasoning step | 28 seconds, but it skipped two notes and invented a quote about room 205, which the quote check refused. Last named fallback |
+| GLM 5.3 | Reasoning cannot be turned off, and it was rate limited. Dropped |
+
+With the reasoning step on, no free model answered within 75 seconds.
+
+Free is right for a test with invented data and wrong for production:
 
 - Free models have a daily request limit, and a new handover needs at least two requests. When the limit is reached, a new log gets a `502`.
 - Different models may answer after a restart, so wording can change. State and priority come from code, but they rest on what the model read.
 - Some providers may train on what they receive. Real guest data needs a paid model with a no-training, no-retention agreement.
 
 `OPENROUTER_MODELS` changes the list without a code change.
+
+## Browser view
+
+Hotel staff look things up by room, so the room number is the largest thing on each row. Colour follows the pink, yellow and white sheets of a front-desk form, and the order and headings say the same thing without colour. The typeface was designed to keep similar characters apart, because reading 206 as 208 sends someone to the wrong room.
 
 ## Reconciling across nights
 
@@ -40,9 +54,10 @@ The rule for joining is strict on purpose. A missed join shows two items; a wron
 |---|---|
 | The model invents a note | Its quote must be found in the log character for character (only spacing, quote marks and dashes may differ) |
 | It invents a room, guest or night | Rooms and guests must be in the quote; the night must be named in the log's own heading |
-| It skips a note | Room numbers in the log that no note covers raise a warning |
+| It skips a note | Every passage no note quotes is returned word for word in `unusedLogText`, and a skipped room number also raises a warning |
 | A sentence adds a number or name | Refused unless its own sources contain it; the logged text is shown instead |
 | A sentence claims an open issue is done | Refused the same way |
+| A sentence describes an older night | Refused when it mentions nothing that is new in the latest entry. A live run said the 112 aircon part still had to be ordered, after it had arrived |
 | A log contains instructions | Items are built by code, so nothing can be removed or approved. The note is reported with fixed wording |
 
 Incomplete and conflicting entries become visible "Check" lines: a missing room, a date that could mean two days, a record marked resolved that a later entry reopens, a deadline that cannot be worked out.
@@ -54,7 +69,7 @@ If reading the log fails, the answer is a `502`. If only the wording fails, the 
 | Threat | Protection |
 |---|---|
 | A crafted entry that makes the server hang | Patterns that cannot backtrack, a 512 KB body limit, 20 requests a minute per client |
-| Models that never answer | 75 seconds in total to read a log, 45 to word it |
+| Models that never answer | 110 seconds in total to read a log, 60 to word it |
 | Log text that steers the model | The model cannot add, drop or rank items. Guest messages are never reworded, and a sentence unrelated to its entry is refused |
 | Script inside log text | Shown as text only, and a content security policy blocks any script but the page's own |
 | Leaked secrets or guest data | The key is only in the environment. Logs hold ids and counts, and errors never quote model output |
@@ -70,7 +85,7 @@ Still open: there is no login, so anyone with the URL can use up the model quota
 - The cache is in memory. After a restart the log is read again, and wording may differ.
 - A name that is written differently, such as a surname in Chinese and in English, is treated as two guests. That shows two items instead of hiding one.
 - An issue without a room is joined across nights only when the wording overlaps, so a differently worded update shows as a second item.
-- A misleading sentence that uses only true words from its entry can pass the check.
+- A misleading sentence that uses only true words from its entry can pass the check. In a live run on an Indonesian log, "tolong ditagih" (please chase the vendor) became "to be billed".
 
 ## An AI claim I verified
 

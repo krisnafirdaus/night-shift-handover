@@ -13,7 +13,7 @@ jq -n --slurpfile d data/events.json --rawfile prose data/night-logs.md --arg da
 curl -sS -X POST "$HOST/handover" -H 'content-type: application/json' --data-binary @-
 ```
 
-A new log takes two model calls, so the first answer is slow; repeats of the same input come from memory.
+A new log takes two model calls. In my runs the first answer took 36 to 46 seconds; repeats of the same input come from memory.
 
 ## Run it locally
 
@@ -35,7 +35,7 @@ OPENROUTER_API_KEY=your-key
 | Variable | Default |
 |---|---|
 | `OPENROUTER_API_KEY` | none; without it a request with `proseText` gets a `502` |
-| `OPENROUTER_MODELS` | a comma-separated list, tried in order; defaults to four free models in `src/llm.ts` |
+| `OPENROUTER_MODELS` | a comma-separated list, tried in order; defaults to the free models listed in `src/llm.ts` |
 | `PORT` | `3000` |
 
 Requests without `proseText` work without a key, using the logged text as wording.
@@ -65,7 +65,7 @@ request -> validate -> read prose (model) -> check every quote -> cut off at 07:
 | `200` | A handover. Read `warnings`: an empty feed or a night without entries is reported there |
 | `400` | Malformed JSON, invalid date or timestamp, wrong field type |
 | `413`, `429` | Body over 512 KB; more than 20 requests a minute |
-| `502` | The written log could not be read, within 75 seconds or at all. No handover is returned |
+| `502` | The written log could not be read within 110 seconds, or at all. No handover is returned |
 
 ## Debugging a bad handover
 
@@ -74,11 +74,13 @@ Logs are JSON lines. Filter by `hotelId` and `morningDate`, then follow one `req
 | Message | Tells you |
 |---|---|
 | `prose.read`, `wording.written` | Model used, tokens, duration, whether it came from the cache |
-| `prose.verified` | Notes accepted, rejected (and why), undated, and rooms the log mentions that no note covers |
+| `prose.verified` | Notes accepted, rejected (and why), undated, rooms the log mentions that no note covers, and passages left over |
 | `wording.checked` | Items whose sentence was refused, with the reason |
 | `handover.generated` | Item counts per priority, entries dropped by the 07:00 cutoff, warnings |
 | `handover.failed` | Error code behind a `502` |
 
 Guest names and log text are never logged.
+
+The typeface is Atkinson Hyperlegible Next, under the [SIL Open Font License](public/fonts/OFL.txt).
 
 Decisions and known limits are in [DECISIONS.md](DECISIONS.md).
