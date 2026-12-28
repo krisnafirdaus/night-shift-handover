@@ -13,12 +13,22 @@ I chose this over giving a model the whole job because repeated requests must ag
 - **React.** One HTML file covers choosing a morning and opening sources.
 - **Editing or closing items in the browser.** Useful, but it needs storage.
 
+## Model
+
+OpenRouter's free models, tried in order until one returns output that matches the schema. Free is right for a test with invented data and wrong for production:
+
+- Free models have a daily request limit, and a new handover needs at least two requests. When the limit is reached, a new log gets a `502`.
+- Different models may answer after a restart, so wording can change. State and priority come from code, but they rest on what the model read.
+- Some providers may train on what they receive. Real guest data needs a paid model with a no-training, no-retention agreement.
+
+`OPENROUTER_MODELS` changes the list without a code change.
+
 ## Reconciling across nights
 
 1. Events and prose notes become the same `Entry` shape, so one set of rules handles both.
 2. Everything after 07:00 hotel time on the chosen morning is dropped before anything else happens. On 29 May the 48 hour passport rule is absent, because it was first logged on 30 May.
 3. Entries are ordered by timestamp. File order is not reliable: `evt_0014` sits before the 29 May events but belongs to 30 May.
-4. An entry joins an earlier one when the topic and the room or place match. For faults and complaints the subject must match too, so fixing the shower does not close the aircon. A shared guest name is never enough.
+4. An entry joins an earlier one when the topic and the room or place match. For faults and complaints the subject must match too, so fixing the shower does not close the aircon. A shared guest name is never enough, and two different names in one room are kept apart.
 5. State compares the thread at 07:00 yesterday with 07:00 today. The 312 no-show was logged as settled on 28 May and disputed the next night, so it is newly resolved on 28 May, new on 29 May and still open on 30 May.
 6. An issue covering several rooms stays open until each room is done.
 
@@ -39,6 +49,18 @@ Incomplete and conflicting entries become visible "Check" lines: a missing room,
 
 If reading the log fails, the answer is a `502`. If only the wording fails, the handover is complete and shows the logged text with a warning.
 
+## Security
+
+| Threat | Protection |
+|---|---|
+| A crafted entry that makes the server hang | Patterns that cannot backtrack, a 512 KB body limit, 20 requests a minute per client |
+| Models that never answer | 75 seconds in total to read a log, 45 to word it |
+| Log text that steers the model | The model cannot add, drop or rank items. Guest messages are never reworded, and a sentence unrelated to its entry is refused |
+| Script inside log text | Shown as text only, and a content security policy blocks any script but the page's own |
+| Leaked secrets or guest data | The key is only in the environment. Logs hold ids and counts, and errors never quote model output |
+
+Still open: there is no login, so anyone with the URL can use up the model quota.
+
 ## Known limits
 
 - The sentence check catches wrong numbers, names and completion claims. It cannot catch every wrong meaning, which is why the source is one click away.
@@ -46,6 +68,22 @@ If reading the log fails, the answer is a `502`. If only the wording fails, the 
 - Priority for structured events uses the event type and a few English phrases. An event described in another language still appears, but may be ranked `pending` instead of `act`.
 - A log that names no night is shown under the chosen morning with a flag.
 - The cache is in memory. After a restart the log is read again, and wording may differ.
+- A name that is written differently, such as a surname in Chinese and in English, is treated as two guests. That shows two items instead of hiding one.
+- An issue without a room is joined across nights only when the wording overlaps, so a differently worded update shows as a second item.
+- A misleading sentence that uses only true words from its entry can pass the check.
+
+## An AI claim I verified
+
+An AI agent reported that it had fixed how guest names are matched, with all 97 tests passing. The tests did pass. I had the claim checked against names the tests did not cover, by sending an unpaid and then a paid deposit for the same guest and room.
+
+- "陈伟明" and "Zoë" had stopped matching themselves, so a paid deposit stayed open. The fix kept only the letters a to z.
+- The same check showed an older mistake in the first AI version: "Daniel Foo" paying closed the debt of "Daniel Chen" in the same room.
+
+Both are corrected in `40ee5da`, with tests in `test/threads.test.ts`. Run them with `npx vitest run test/threads.test.ts`.
+
+## What surprised me
+
+A harmless-looking pattern for reading "rooms 207, 210, 211" could hang the whole server. "room 1" followed by 16 commas took 0.6 seconds, and each extra comma nearly tripled it. Normal data would never have shown it.
 
 ## Hours 3 to 6
 

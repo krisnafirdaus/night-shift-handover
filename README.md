@@ -2,7 +2,7 @@
 
 Turns a hotel's structured front-desk events and free-text night log into a handover the morning manager can act on in 60 seconds. Every item links to the log entries behind it.
 
-- **Browser view:** _deploying_
+- **Browser view:** not deployed yet
 - **API:** `POST /handover` on the same host
 
 ## Try it
@@ -26,7 +26,19 @@ npm test                  # never calls the model
 npm run typecheck
 ```
 
-Reading a free-text log needs Claude API access: set `ANTHROPIC_API_KEY`, or run `ant auth login` (ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart). Requests without `proseText` work without it, using the logged text as wording.
+Reading a free-text log needs an [OpenRouter](https://openrouter.ai/keys) key. Put it in a file named `.env`, which git ignores:
+
+```
+OPENROUTER_API_KEY=your-key
+```
+
+| Variable | Default |
+|---|---|
+| `OPENROUTER_API_KEY` | none; without it a request with `proseText` gets a `502` |
+| `OPENROUTER_MODELS` | a comma-separated list, tried in order; defaults to four free models in `src/llm.ts` |
+| `PORT` | `3000` |
+
+Requests without `proseText` work without a key, using the logged text as wording.
 
 ## How it works
 
@@ -44,7 +56,7 @@ request -> validate -> read prose (model) -> check every quote -> cut off at 07:
 | `src/prose.ts` | Reads the free-text log and verifies the result |
 | `src/threads.ts` | Joins entries, decides state, priority and flags |
 | `src/compose.ts` | Words the items and checks the wording |
-| `src/llm.ts` | Model client, timeout, cache |
+| `src/llm.ts` | Model client: fallback models, time budget, cache |
 
 ## Responses
 
@@ -53,7 +65,7 @@ request -> validate -> read prose (model) -> check every quote -> cut off at 07:
 | `200` | A handover. Read `warnings`: an empty feed or a night without entries is reported there |
 | `400` | Malformed JSON, invalid date or timestamp, wrong field type |
 | `413`, `429` | Body over 512 KB; more than 20 requests a minute |
-| `502` | The written log could not be read. No handover is returned |
+| `502` | The written log could not be read, within 75 seconds or at all. No handover is returned |
 
 ## Debugging a bad handover
 
