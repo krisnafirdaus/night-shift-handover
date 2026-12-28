@@ -13,7 +13,7 @@ jq -n --slurpfile d data/events.json --rawfile prose data/night-logs.md --arg da
 curl -sS -X POST "$HOST/handover" -H 'content-type: application/json' --data-binary @-
 ```
 
-A new log takes two model calls. In my runs the first answer took 36 to 46 seconds; repeats of the same input come from memory.
+A new log takes two model calls. In my runs the first answer took 25 to 46 seconds; repeats of the same input come from memory.
 
 ## Run it locally
 

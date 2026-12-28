@@ -58,6 +58,8 @@ The rule for joining is strict on purpose. A missed join shows two items; a wron
 | A sentence adds a number or name | Refused unless its own sources contain it; the logged text is shown instead |
 | A sentence claims an open issue is done | Refused the same way |
 | A sentence describes an older night | Refused when it mentions nothing that is new in the latest entry. A live run said the 112 aircon part still had to be ordered, after it had arrived |
+| A sentence says "tomorrow" or orders a payment | Refused. "Tomorrow" would move to the chosen morning, and nobody may have approved the money |
+| An old entry reads like news | Code adds "No update since ..." to every open issue that tonight's shift did not touch |
 | A log contains instructions | Items are built by code, so nothing can be removed or approved. The note is reported with fixed wording |
 
 Incomplete and conflicting entries become visible "Check" lines: a missing room, a date that could mean two days, a record marked resolved that a later entry reopens, a deadline that cannot be worked out.
@@ -76,6 +78,10 @@ If reading the log fails, the answer is a `502`. If only the wording fails, the 
 
 Still open: there is no login, so anyone with the URL can use up the model quota.
 
+## Consistency
+
+I ran the sample for both mornings, and an Indonesian log the prompt was not written for, on three freshly started servers. Each time the items, states, priorities and sources were identical. Only the wording changed. Between restarts, repeats come from the cache and are identical in full.
+
 ## Known limits
 
 - The sentence check catches wrong numbers, names and completion claims. It cannot catch every wrong meaning, which is why the source is one click away.
@@ -85,7 +91,7 @@ Still open: there is no login, so anyone with the URL can use up the model quota
 - The cache is in memory. After a restart the log is read again, and wording may differ.
 - A name that is written differently, such as a surname in Chinese and in English, is treated as two guests. That shows two items instead of hiding one.
 - An issue without a room is joined across nights only when the wording overlaps, so a differently worded update shows as a second item.
-- A misleading sentence that uses only true words from its entry can pass the check. In a live run on an Indonesian log, "tolong ditagih" (please chase the vendor) became "to be billed".
+- A misleading sentence that uses only true words from its entry can pass the check. In live runs on an Indonesian log, "tolong ditagih" (please chase the vendor) became "to be billed", and a guest moved from 305 to 307 was once described as moved to 305. The sample log had no such error in the last run, which I read line by line. A stronger model is the first thing to change.
 
 ## An AI claim I verified
 
