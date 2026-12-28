@@ -105,6 +105,11 @@ describe("30 May", async () => {
     expect(flags(item)).toMatch(/4 nights.*30 May/);
   });
 
+  it("always says when the log itself reports missing evidence or approval", () => {
+    expect(flags(find(h, "evt_0023"))).toContain('The log says: "No photos were taken and there is no manager approval on record yet."');
+    expect(flags(find(h, "evt_0012"))).toContain('The log says: "Could not verify overnight."');
+  });
+
   it("flags a parcel that is marked resolved but still held", () => {
     expect(find(h, "evt_0022").flags.map((f) => f.kind)).toContain("contradiction");
   });

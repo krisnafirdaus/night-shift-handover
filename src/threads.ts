@@ -109,6 +109,8 @@ function priorityOf(entries: Entry[], isOpen: boolean, morning: string, tz: stri
 export const inSentence = (when: string) => when.replace(/^Night/, "the night");
 
 const TOMORROW = /\btomorrow\b|明天|明早|明日|\bbesok\b|\besok\b|\bmañana\b|\bdemain\b|\bmorgen\b|내일|พรุ่งนี้/i;
+/** The writer admits that something is missing or unchecked. Tested one sentence at a time, so it stays fast on long text. */
+const GAP = /\b(?:no (?:photos?|manager approval|approval|evidence|proof|receipt|record)|(?:could not|couldn't|unable to) (?:verify|confirm|check)|not (?:yet )?(?:verified|confirmed|approved))\b/i;
 const STILL_HELD = /\b(holding|still (?:here|held|waiting|with us)|to be (?:collected|picked up)|awaiting)\b/i;
 
 function flagsFor(entries: Entry[], open: string[], all: Entry[], tz: string): { flags: Flag[]; support: string[] } {
@@ -131,6 +133,8 @@ function flagsFor(entries: Entry[], open: string[], all: Entry[], tz: string): {
     const reopened = e.status === "resolved" && entries.slice(i + 1).find((x) => x.status !== "resolved" && (!e.rooms.length || !x.rooms.length || x.rooms.some((r) => e.rooms.includes(r))));
     if (reopened) flags.push({ kind: "contradiction", detail: `Records disagree: the entry from ${inSentence(e.when)} is marked resolved, but a later one, from ${inSentence(reopened.when)}, is not.` });
   });
+  const gap = last.text.match(/[^.!?]+[.!?]?/g)?.find((sentence) => GAP.test(sentence))?.trim();
+  if (gap) flags.push({ kind: "unverified", detail: `The log says: "${gap}"` });
   if (last.status === "uncertain") flags.push({ kind: "unverified", detail: "The log does not confirm this was fixed." });
   if (entries.every((e) => !e.rooms.length && !e.guest) && (last.family === "guest_care" || last.status === "uncertain"))
     flags.push({ kind: "missing_details", detail: "The entry does not identify the room or the guest." });

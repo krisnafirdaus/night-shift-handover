@@ -28,10 +28,10 @@ describe("model wording", () => {
   });
 
   it("keeps a concern only when its quote is in the cited entry", async () => {
-    const real = { kind: "unverified" as const, ref: "evt_0023", quote: "No photos were taken", note: "No photos and no manager approval on record." };
+    const real = { kind: "missing_details" as const, ref: "evt_0023", quote: "No photos were taken", note: "No photos and no manager approval on record." };
     const text = "Decide whether to charge the SGD 500 damage fee.";
-    expect((await item(say("t_evt_0023", text, [real]), "t_evt_0023")).flags).toEqual([{ kind: "unverified", detail: real.note }]);
-    expect((await item(say("t_evt_0023", text, [{ ...real, quote: "The guest admitted it" }]), "t_evt_0023")).flags).toEqual([]);
+    expect((await item(say("t_evt_0023", text, [real]), "t_evt_0023")).flags).toContainEqual({ kind: "missing_details", detail: real.note });
+    expect((await item(say("t_evt_0023", text, [{ ...real, quote: "The guest admitted it" }]), "t_evt_0023")).flags.map((f) => f.kind)).not.toContain("missing_details");
   });
 
   it("refuses a sentence that ignores the newest entry", async () => {
