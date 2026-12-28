@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Wording } from "../src/compose.ts";
 import { buildHandover } from "../src/handover.ts";
 import { clearCache, generate } from "../src/llm.ts";
-import { buildServer } from "../src/server.ts";
+import { buildServer } from "../src/http.ts";
 import type { Thread } from "../src/threads.ts";
 
 const hotel = { id: "h", name: "H", timezone: "+08:00" };

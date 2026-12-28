@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildServer } from "../src/server.ts";
+import { buildServer } from "../src/http.ts";
 
 const valid = {
   hotel: { id: "lumen-sg", name: "Lumen Boutique Hotel", timezone: "+08:00" },

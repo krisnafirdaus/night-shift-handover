@@ -49,7 +49,8 @@ request -> validate -> read prose (model) -> check every quote -> cut off at 07:
 
 | File | Role |
 |---|---|
-| `src/server.ts` | Routes, limits, error codes, logging |
+| `src/server.ts` | Starts the server |
+| `src/http.ts` | Routes, limits, error codes, logging |
 | `src/schema.ts` | Request and response shapes |
 | `src/shift.ts` | Shift window and hotel time |
 | `src/entries.ts` | Turns an event into the common entry shape |

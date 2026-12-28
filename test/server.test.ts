@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GenerationError } from "../src/llm.ts";
-import { buildServer } from "../src/server.ts";
+import { buildServer } from "../src/http.ts";
 import { sample, sampleNotes, sampleProse } from "./fixtures/sample-notes.ts";
 
 const body = { hotel: sample.hotel, events: sample.events, proseText: sampleProse, morningDate: "2026-05-30" };
