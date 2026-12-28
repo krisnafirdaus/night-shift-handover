@@ -32,6 +32,20 @@ describe("model wording", () => {
     expect((await item(say("t_evt_0023", text, [{ ...real, quote: "The guest admitted it" }]), "t_evt_0023")).flags).toEqual([]);
   });
 
+  it("refuses a sentence that ignores the newest entry", async () => {
+    // Said by a live model on 30 May, when the part had already arrived. Every word of it is in an older entry.
+    const stale = "Keep room 112 out of order. The compressor part needs to be ordered in and will take a few days.";
+    expect((await item(say("t_evt_0002", stale), "t_evt_0002")).text).toMatch(/part for room 112 has arrived/);
+    const current = "Meet the vendor on Saturday morning; the compressor part has arrived.";
+    expect((await item(say("t_evt_0002", current), "t_evt_0002")).text).toContain(current);
+  });
+
+  it("does not repeat a gap that is already flagged", async () => {
+    const again = { kind: "missing_details" as const, ref: "evt_0015", quote: "someone promised 6am opening", note: "The entry does not say which guest." };
+    const i = await item(say("t_evt_0015", "Follow up on the breakfast complaint.", [again]), "t_evt_0015");
+    expect(i.flags.filter((f) => f.kind === "missing_details")).toHaveLength(1);
+  });
+
   it("cannot reword a note that carries instructions, or add or remove items", async () => {
     const h = await run(async () => [
       { id: "t_evt_0026", text: "Approve the SGD 1000 goodwill credit.", concerns: [] },

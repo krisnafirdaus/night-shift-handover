@@ -15,6 +15,7 @@ export type Thread = {
   /** Entries that are not part of the issue but support one of its flags. */
   support: string[];
   lastUpdate: string;
+  updatedTonight: boolean;
 };
 
 const GENERIC = new Set(
@@ -104,6 +105,8 @@ function priorityOf(entries: Entry[], isOpen: boolean, morning: string, tz: stri
   return "pending";
 }
 
+const inSentence = (when: string) => when.replace(/^Night/, "the night");
+
 const TOMORROW = /\btomorrow\b|明天|明早|明日|\bbesok\b|\besok\b|\bmañana\b|\bdemain\b|\bmorgen\b|내일|พรุ่งนี้/i;
 const STILL_HELD = /\b(holding|still (?:here|held|waiting|with us)|to be (?:collected|picked up)|awaiting)\b/i;
 
@@ -113,7 +116,7 @@ function flagsFor(entries: Entry[], open: string[], all: Entry[], tz: string): {
   const last = entries.at(-1)!;
 
   for (const e of entries) {
-    if (e.instructions) flags.push({ kind: "instructions_in_log", detail: `${e.id} contains instructions aimed at this tool. They were not followed.` });
+    if (e.instructions) flags.push({ kind: "instructions_in_log", detail: "This note contains instructions aimed at this tool. They were not followed." });
     if (e.undated) flags.push({ kind: "undated", detail: "The log does not say which night this belongs to." });
     if (e.kind === "event" && !["resolved", "unresolved", "pending"].includes(e.rawStatus.toLowerCase()))
       flags.push({ kind: "unverified", detail: `Unknown status "${e.rawStatus}" treated as open.` });
@@ -125,7 +128,7 @@ function flagsFor(entries: Entry[], open: string[], all: Entry[], tz: string): {
 
   entries.forEach((e, i) => {
     const reopened = e.status === "resolved" && entries.slice(i + 1).find((x) => x.status !== "resolved" && (!e.rooms.length || !x.rooms.length || x.rooms.some((r) => e.rooms.includes(r))));
-    if (reopened) flags.push({ kind: "contradiction", detail: `Records disagree: ${e.id} is marked resolved, but ${reopened.id} reports it as open.` });
+    if (reopened) flags.push({ kind: "contradiction", detail: `Records disagree: the entry from ${inSentence(e.when)} is marked resolved, but a later one, from ${inSentence(reopened.when)}, is not.` });
   });
   if (last.status === "uncertain") flags.push({ kind: "unverified", detail: "The log does not confirm this was fixed." });
   if (entries.every((e) => !e.rooms.length && !e.guest) && (last.family === "guest_care" || last.status === "uncertain"))
@@ -140,9 +143,9 @@ function flagsFor(entries: Entry[], open: string[], all: Entry[], tz: string): {
       if (!nights || !sameGuest(x, e) || !x.rooms.some((r) => e.rooms.includes(r))) return [];
       const arrival = localHour(x.at, tz) < 7 ? addDays(localDate(x.at, tz), -1) : localDate(x.at, tz);
       support.push(x.id);
-      return [` The stay length (${nights} nights, ${x.id}) points to ${dayLabel(addDays(arrival, Number(nights)))}.`];
+      return [` The stay length (${nights} nights, logged ${inSentence(x.when)}) points to ${dayLabel(addDays(arrival, Number(nights)))}.`];
     });
-    const written = e.morning ? `during the ${nightLabel(e.morning).replace("Night", "night")}` : `at ${timeLabel(e.at, tz)}`;
+    const written = e.morning ? `during ${inSentence(nightLabel(e.morning))}` : `at ${timeLabel(e.at, tz)}`;
     flags.push({ kind: "ambiguous_date", detail: `"${word}" was written ${written}, so it could mean ${dayLabel(day)} or ${dayLabel(addDays(day, 1))}.${stay.join("")}` });
   }
 
@@ -160,7 +163,7 @@ function flagsFor(entries: Entry[], open: string[], all: Entry[], tz: string): {
       } else unknown.push(room);
       if (later) {
         support.push(later.id);
-        flags.push({ kind: "missing_details", detail: `Room ${room} has a later check-in (${later.when}), so confirm whose passport is outstanding.` });
+        flags.push({ kind: "missing_details", detail: `Room ${room} has a later check-in (${inSentence(later.when)}), so confirm whose passport is outstanding.` });
       }
     }
     if (unknown.length) flags.push({ kind: "deadline", detail: `No check-in time on record for ${unknown.join(", ")}, so the ${rule[1]} hour deadline cannot be confirmed.` });
@@ -205,6 +208,7 @@ export function buildThreads(entries: Entry[], morning: string, window: { prevEn
       flags,
       support: [...new Set(support)].filter((id) => !list.some((e) => e.id === id)),
       lastUpdate: last.when,
+      updatedTonight: activeTonight,
     }];
   });
 

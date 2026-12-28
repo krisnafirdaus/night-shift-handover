@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { generate } from "./llm.ts";
 import { locate, numbersIn, numbersSupportedBy } from "./prose.ts";
+import type { Entry } from "./entries.ts";
 import type { Flag } from "./schema.ts";
 import { subjectWords, type Thread } from "./threads.ts";
 
@@ -35,6 +36,16 @@ const COMMON = new Set([
   "mandarin", "indonesian", "malay", "thai", "japanese", "korean", "cantonese", "spanish", "french", "german",
 ]);
 
+const wordsOf = (e: Entry) => subjectWords(`${e.text} ${e.summary ?? ""}`);
+
+/** True when the newest entry says something new and the sentence mentions none of it, so it describes an older night. */
+function outdated(text: string, t: Thread) {
+  const older = new Set(t.entries.slice(0, -1).flatMap((e) => [...wordsOf(e)]));
+  const news = [...wordsOf(t.entries.at(-1)!)].filter((w) => !older.has(w));
+  const said = subjectWords(text);
+  return older.size > 0 && news.length > 0 && !news.some((w) => said.has(w));
+}
+
 /** Why a sentence cannot be used, or null. It must be about its own sources, use only their numbers and names, and not claim an open issue is done. */
 export function problemWith(text: string, t: Thread): string | null {
   if (!text.trim() || text.length > 400) return "length";
@@ -64,11 +75,12 @@ For every issue return its id and:
 - concerns: at most two gaps or conflicts in the entries that would mislead the manager, such as a charge proposed without photos or approval. Give the entry's ref, a quote copied exactly from that entry, and a note of at most 20 words. Leave out anything already listed under "flags". Usually this is empty.
 
 Rules for text and notes:
+- Entries run from oldest to newest. Say how things stand after the newest one; older entries are only background.
+- "lastEntry" says whether the newest entry is from the night that just ended. If it is from an earlier night, put what it describes in the past, name its day, and say no update is recorded.
 - Use only facts in that issue's entries. Do not guess causes, outcomes, dates, or what happened since.
 - Write numbers, amounts and times exactly as the entry does.
 - Attribute claims to whoever made them ("guest says").
-- Suggest only an action the entries ask for, or checking something they leave open. Money that nobody has approved is "decide whether to", never "charge" or "refund".
-- If an older entry has no follow-up, say that no update is recorded.`;
+- Suggest only an action the entries ask for, or checking something they leave open. Money that nobody has approved is "decide whether to", never "charge" or "refund".`;
 
 export type Worded = { id: string; text: string; flags: Flag[]; fallback: string | null };
 export type Word = (threads: Thread[]) => Promise<Wording[]>;
@@ -78,8 +90,9 @@ export function applyWording(threads: Thread[], wording: Wording[]): Worded[] {
   return threads.map((t) => {
     if (keepAsLogged(t)) return { id: t.id, text: sourceText(t), flags: t.flags, fallback: null };
     const w = wording.find((x) => x.id === t.id);
-    const problem = w ? problemWith(w.text, t) : "missing";
-    const concerns = (w?.concerns ?? []).slice(0, 2).flatMap((c): Flag[] => {
+    const problem = !w ? "missing" : (problemWith(w.text, t) ?? (outdated(w.text, t) ? "outdated" : null));
+    const flagged = new Set(t.flags.map((f) => (f.kind === "ambiguous_date" ? "missing_details" : f.kind)));
+    const concerns = (w?.concerns ?? []).filter((c) => !flagged.has(c.kind)).slice(0, 2).flatMap((c): Flag[] => {
       const entry = t.entries.find((e) => e.id === c.ref);
       return entry && locate(c.quote, entry.text) && !problemWith(c.note, t) ? [{ kind: c.kind, detail: c.note.trim() }] : [];
     });
@@ -93,6 +106,7 @@ export async function wordThreads(threads: Thread[]) {
       location: t.where || "not recorded",
       state: t.state,
       priority: t.priority,
+      lastEntry: t.updatedTonight ? "from the night that just ended" : "from an earlier night",
       flags: t.flags.map((f) => f.detail),
       entries: t.entries.map((e) => ({ ref: e.id, when: e.when, status: e.rawStatus, text: e.text })),
     }));
