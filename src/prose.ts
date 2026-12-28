@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FAMILIES, looksLikeInstructions, type Entry } from "./entries.ts";
+import { FAMILIES, looksLikeInstructions, nameParts, type Entry } from "./entries.ts";
 import { generate } from "./llm.ts";
 import type { HotelEvent } from "./schema.ts";
 import { addDays, nightLabel, shiftEnd } from "./shift.ts";
@@ -122,7 +122,8 @@ export function verifyNotes(notes: ProseNote[], prose: string, tz: string, fallb
     if (!rooms.length && place) {
       rooms = [...new Set((place.match(/\b(?!(?:19|20)\d\d\b)\d{3,4}\b/g) ?? []).filter((r) => digits.has(r)))];
     }
-    const guest = note.guest && note.guest.split(/\s+/).some((w) => w.length > 2 && hit.text.includes(w)) ? note.guest : null;
+    const name = nameParts(note.guest ?? "");
+    const guest = name.length && name.every((w) => nameParts(hit.text).some((t) => t.includes(w))) ? note.guest : null;
     const at = shiftEnd(night, tz);
     return {
       id: `log_${label}_${n}`,

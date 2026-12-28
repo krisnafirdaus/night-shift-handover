@@ -50,7 +50,8 @@ const INSTRUCTIONS = /\bignore (all|any|the|other|previous|every)\b|\b(system|ad
 
 /** Room numbers named in a text, such as "near room 215" or "rooms 207, 210, 211". */
 function roomsIn(text: string): string[] {
-  const lists = text.matchAll(/\brooms?\s+(\d{1,4}[A-Z]?(?:(?:\s*(?:,|and|&|\/)\s*)+\d{1,4}[A-Z]?)*)/gi);
+  // Each separator needs its own comma, slash or "and", so a long run of them cannot make this backtrack.
+  const lists = text.matchAll(/\brooms?\s+(\d{1,4}[A-Z]?(?:\s*(?:[,&\/]\s*(?:and\s+)?|and\s+)\d{1,4}[A-Z]?)*)/gi);
   return [...new Set([...lists].flatMap((m) => m[1]!.match(/\d{1,4}[A-Z]?/gi)!))];
 }
 
@@ -65,7 +66,7 @@ export function eventToEntry(e: HotelEvent, tz: string): Entry {
     when: timeLabel(at, tz),
     kind: "event",
     type: e.type,
-    family: FAMILY_BY_TYPE[e.type] ?? "other",
+    family: Object.hasOwn(FAMILY_BY_TYPE, e.type) ? FAMILY_BY_TYPE[e.type]! : "other",
     rooms,
     place: near ? `Near room ${rooms.join(", ")}` : null,
     guest: e.guest ?? null,
@@ -79,5 +80,11 @@ export function eventToEntry(e: HotelEvent, tz: string): Entry {
     morning: null,
   };
 }
+
+const TITLES = new Set("mr mrs ms miss mdm madam dr sir tuan puan pak bapak ibu bu".split(" "));
+
+/** The words of a guest's name in any script, without titles, punctuation or case. */
+export const nameParts = (guest: string) =>
+  guest.normalize("NFKC").toLowerCase().replace(/[\p{P}\p{S}]+/gu, " ").split(/\s+/).filter((w) => w && !TITLES.has(w));
 
 export const looksLikeInstructions = (text: string) => INSTRUCTIONS.test(text);

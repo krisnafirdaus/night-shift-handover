@@ -1,4 +1,4 @@
-import type { Entry } from "./entries.ts";
+import { nameParts, type Entry } from "./entries.ts";
 import type { Flag, Priority, State } from "./schema.ts";
 import { addDays, dayLabel, localDate, localHour, nightLabel, timeLabel, weekday } from "./shift.ts";
 
@@ -21,20 +21,27 @@ const GENERIC = new Set(
   "room rooms guest guests night tonight morning staff team need needs needed repair repaired vendor maintenance follow followup fixed broken working still again today tomorrow yesterday this that with from they their there have been were when into then than will would could said says asked told call called front desk hotel floor place placed left some nobody before after until about near please chase issue problem open closed done resolved unresolved pending logged marked system overnight more came come went over only also just back".split(" "),
 );
 const stem = (w: string) => w.replace(/(ing|ed|es|s|e)$/, "");
-const subject = (e: Entry) =>
-  new Set((e.kind === "prose" ? `${e.text} ${e.summary ?? ""}` : e.text).toLowerCase().match(/[a-z]{4,}/g)?.filter((w) => !GENERIC.has(w)).map(stem));
+/** The words that say what a text is about. */
+export const subjectWords = (text: string) => new Set(text.toLowerCase().match(/[a-z]{4,}/g)?.filter((w) => !GENERIC.has(w)).map(stem));
 
-const guestTokens = (guest: string) =>
-  guest
-    .toLowerCase()
-    .split(/\s+/)
-    .map((w) => w.replace(/[^a-z]/g, ""))
-    .filter((w) => w.length > 2);
+type Subject = { brief: Set<string>; full: Set<string> };
+const subjects = new WeakMap<Entry, Subject>();
+function subjectOf(e: Entry): Subject {
+  let s = subjects.get(e);
+  if (!s) subjects.set(e, (s = { brief: subjectWords(e.summary ?? e.text), full: subjectWords(`${e.text} ${e.summary ?? ""}`) }));
+  return s;
+}
+function shared(a: Set<string>, b: Set<string>) {
+  let n = 0;
+  for (const w of a) if (b.has(w)) n++;
+  return n;
+}
 
+/** One name must contain all of the other, so "Mr Chen" is Daniel Chen but Daniel Foo is not. An unnamed guest could be anyone. */
 function sameGuest(a: Entry, b: Entry) {
   if (!a.guest || !b.guest) return true;
-  const words = new Set(guestTokens(a.guest));
-  return guestTokens(b.guest).some((w) => words.has(w));
+  const [short, long] = [nameParts(a.guest), nameParts(b.guest)].sort((x, y) => x.length - y.length) as [string[], string[]];
+  return short.every((w) => long.includes(w));
 }
 
 /** Whether a later entry continues the same issue. A missed join shows two items; a wrong join can hide one, so this is strict. */
@@ -44,13 +51,15 @@ function continues(later: Entry, earlier: Entry): boolean {
   if (!aboutTheRoom && !sameGuest(later, earlier)) return false;
   if ((later.family === "guest_care" || later.family === "other") && earlier.status === "resolved") return false;
 
-  const words = subject(later);
-  const overlap = [...subject(earlier)].filter((w) => words.has(w)).length;
-  if (!later.rooms.length && !earlier.rooms.length) return overlap >= 2;
+  if (!later.rooms.length && !earlier.rooms.length) {
+    const [a, b] = [subjectOf(later).brief, subjectOf(earlier).brief];
+    const overlap = shared(a, b);
+    return overlap >= 2 && overlap * 2 >= Math.min(a.size, b.size);
+  }
   if (!later.rooms.some((r) => earlier.rooms.includes(r))) return false;
   // Two faults or two complaints in one room are common, so there the subject has to match as well.
   const typeIsEnough = later.family !== "room_condition" && later.family !== "guest_care";
-  return overlap >= 1 || (typeIsEnough && later.type === earlier.type);
+  return (typeIsEnough && later.type === earlier.type) || shared(subjectOf(later).full, subjectOf(earlier).full) >= 1;
 }
 
 function link(entries: Entry[]): Entry[][] {

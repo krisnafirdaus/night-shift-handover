@@ -91,4 +91,33 @@ describe("reconciliation on unseen data", () => {
     expect(leak[0]!.refs).toContain("evt_0013");
     expect(leak[0]!.refs).toHaveLength(3);
   });
+
+  it.each([
+    ["Li Na", "Li Na"],
+    ["陈伟明", "陈伟明"],
+    ["Zoë", "ZOË"],
+    ["Daniel Chen", "Chen, Daniel"],
+  ])("knows %s and %s are one guest", async (a, b) => {
+    const h = await run([
+      ev("a", "2025-12-31T23:30:00+08:00", { type: "deposit_issue", room: "101", guest: a, description: "Deposit not collected." }),
+      ev("b", "2026-01-02T01:00:00+08:00", { type: "deposit_issue", room: "101", guest: b, description: "Deposit paid.", status: "resolved" }),
+    ]);
+    expect(h.items).toMatchObject([{ refs: ["a", "b"], state: "newly_resolved" }]);
+  });
+
+  it("does not let the next guest in a room close the last guest's debt because they share a first name", async () => {
+    const h = await run([
+      ev("a", "2025-12-31T23:30:00+08:00", { type: "deposit_issue", room: "101", guest: "Daniel Chen", description: "Deposit not collected." }),
+      ev("b", "2026-01-02T01:00:00+08:00", { type: "deposit_issue", room: "101", guest: "Daniel Foo", description: "Deposit paid.", status: "resolved" }),
+    ]);
+    expect(h.items.find((i) => i.refs.includes("a"))).toMatchObject({ refs: ["a"], state: "still_open" });
+  });
+
+  it("does not join two roomless faults that only share everyday words", async () => {
+    const h = await run([
+      ev("a", "2025-12-31T23:30:00+08:00", { type: "facilities", description: "Lobby lift making a loud grinding noise since the evening, someone should look before breakfast service." }),
+      ev("b", "2026-01-02T01:00:00+08:00", { type: "facilities", description: "Kitchen fridge alarm went off since the evening, someone reset it before breakfast prep started.", status: "resolved" }),
+    ]);
+    expect(h.items.map((i) => i.refs)).toEqual(expect.arrayContaining([["a"], ["b"]]));
+  });
 });
