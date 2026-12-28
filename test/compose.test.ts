@@ -46,4 +46,22 @@ describe("model wording", () => {
     expect(h.items).toHaveLength(19);
     expect(h.warnings.join()).toMatch(/rewording failed/);
   });
+
+  it("accepts 1-night and language names against Chinese 一晚, while falling back on invented numbers", async () => {
+    const mandarin = sampleNotes.find((n) => n.quote.includes("一晚"))!;
+    const runMandarin = (text: string) =>
+      buildHandover(
+        { hotel: sample.hotel, events: [], proseText: sampleProse, morningDate: "2026-05-28" },
+        { extract: async () => [mandarin], word: async (ts) => [{ id: ts[0]!.id, text, concerns: [] }] },
+      );
+
+    const ok = await runMandarin("1-night no-show charge taken per Mandarin log.");
+    expect(ok.items[0]!.text).toBe("Room 312: 1-night no-show charge taken per Mandarin log.");
+
+    const badCount = await runMandarin("2-night no-show charge taken for 312.");
+    expect(badCount.items[0]!.text).toBe("Room 312: One night no-show charge taken for 312.");
+
+    const badAmount = await runMandarin("SGD 150 no-show charge taken for 312.");
+    expect(badAmount.items[0]!.text).toBe("Room 312: One night no-show charge taken for 312.");
+  });
 });

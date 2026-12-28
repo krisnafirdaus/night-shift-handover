@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildHandover } from "../src/handover.ts";
+import { sample, sampleNotes, sampleProse } from "./fixtures/sample-notes.ts";
 
 const hotel = { id: "h", name: "H", timezone: "+08:00" };
 const ev = (id: string, timestamp: string, over: object) => ({
@@ -67,5 +68,27 @@ describe("reconciliation on unseen data", () => {
     ]);
     expect(Object.keys(h.sources)).toHaveLength(2);
     expect(h.warnings.join()).toContain("more than once");
+  });
+
+  it("matches guests across punctuation such as Mr. Chen, and Daniel Chen", async () => {
+    const h = await run([
+      ev("a", "2025-12-31T23:30:00+08:00", { type: "check_in", room: "205", guest: "Daniel Chen", description: "Checked in.", status: "resolved" }),
+      ev("b", "2026-01-02T01:00:00+08:00", { type: "check_in", room: "205", guest: "Mr. Chen,", description: "Room looks unoccupied." }),
+    ]);
+    expect(h.items).toHaveLength(1);
+    expect(h.items[0]!.refs).toEqual(["a", "b"]);
+  });
+
+  it("joins a corridor prose note with rooms: [] to evt_0008 and evt_0013 into one resolved thread", async () => {
+    const notes = sampleNotes.map((n) => (n.place?.includes("215") ? { ...n, rooms: [] } : n));
+    const h = await buildHandover(
+      { hotel: sample.hotel, events: sample.events, proseText: sampleProse, morningDate: "2026-05-29" },
+      { extract: async () => notes },
+    );
+    const leak = h.items.filter((i) => i.refs.includes("evt_0008"));
+    expect(leak).toHaveLength(1);
+    expect(leak[0]!).toMatchObject({ state: "newly_resolved", priority: "fyi" });
+    expect(leak[0]!.refs).toContain("evt_0013");
+    expect(leak[0]!.refs).toHaveLength(3);
   });
 });

@@ -34,4 +34,22 @@ describe("verifyNotes", () => {
   it("returns the original characters when quote marks or spacing differ", () => {
     expect(locate(`it's "fine" - really`, "So  it’s “fine” –\n really.")?.text).toBe("it’s “fine” –\n really");
   });
+
+  it("recovers room numbers from place when rooms is empty and quote supports them", () => {
+    const corridor = sampleNotes.find((n) => n.place?.includes("215"))!;
+    const [entry] = verifyNotes([{ ...corridor, rooms: [] }], sampleProse, "+08:00", "2026-05-30").entries;
+    expect(entry).toMatchObject({ rooms: ["215"], place: "2nd floor corridor near 215" });
+  });
+
+  it("accepts 1-night in summary for Mandarin 一晚, while rejecting invented numbers", () => {
+    const mandarin = sampleNotes.find((n) => n.quote.includes("一晚"))!;
+    const [ok] = verifyNotes([{ ...mandarin, summary: "1-night no-show charge taken for 312." }], sampleProse, "+08:00", "2026-05-30").entries;
+    expect(ok!.summary).toBe("1-night no-show charge taken for 312.");
+
+    const [badAmount] = verifyNotes([{ ...mandarin, summary: "SGD 400 no-show charge taken for 312." }], sampleProse, "+08:00", "2026-05-30").entries;
+    expect(badAmount!.summary).toBeNull();
+
+    const [badCount] = verifyNotes([{ ...mandarin, summary: "2 nights no-show charge taken for 312." }], sampleProse, "+08:00", "2026-05-30").entries;
+    expect(badCount!.summary).toBeNull();
+  });
 });

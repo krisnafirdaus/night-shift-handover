@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { generate } from "./llm.ts";
-import { locate, numbersIn } from "./prose.ts";
+import { locate, numbersIn, numbersSupportedBy } from "./prose.ts";
 import type { Flag } from "./schema.ts";
 import type { Thread } from "./threads.ts";
 
@@ -25,13 +25,16 @@ const corpusOf = (t: Thread) => [t.where, ...t.rooms, ...t.flags.map((f) => f.de
 
 const DONE = /\b(?:has|have|had|was|were|is|are|now|already|been)\s+(resolved|fixed|refunded|approved|submitted|completed|settled|paid|collected|repaired|reversed|scanned|returned)\b/gi;
 const HEDGED = /\b(?:whether|if|until|once|before|unless|that|confirm|check)\b[^.;]*$/i;
-const COMMON = new Set(["room", "rooms", "guest", "mr", "mrs", "ms", "english", "chinese", "i"]);
+const COMMON = new Set([
+  "room", "rooms", "guest", "mr", "mrs", "ms", "english", "chinese", "i",
+  "mandarin", "indonesian", "malay", "thai", "japanese", "korean", "cantonese", "spanish", "french", "german",
+]);
 
 /** Why a sentence cannot be used, or null. It may only use numbers and names from its own sources, and may not claim an open issue is done. */
 export function problemWith(text: string, t: Thread): string | null {
   if (!text.trim() || text.length > 400) return "length";
   const corpus = corpusOf(t);
-  const numbers = new Set([...numbersIn(corpus), ...numbersIn(corpus).flatMap((n) => n.split(/[.,:]/))]);
+  const numbers = numbersSupportedBy(corpus);
   if (numbersIn(text).some((n) => !numbers.has(n))) return "number_not_in_source";
   const words = corpus.toLowerCase();
   for (const m of text.matchAll(/(?<=[a-z0-9,;'’)] )[A-Z][a-z]+/g)) {

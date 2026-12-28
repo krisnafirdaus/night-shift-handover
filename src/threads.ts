@@ -24,10 +24,17 @@ const stem = (w: string) => w.replace(/(ing|ed|es|s|e)$/, "");
 const subject = (e: Entry) =>
   new Set((e.kind === "prose" ? `${e.text} ${e.summary ?? ""}` : e.text).toLowerCase().match(/[a-z]{4,}/g)?.filter((w) => !GENERIC.has(w)).map(stem));
 
+const guestTokens = (guest: string) =>
+  guest
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/[^a-z]/g, ""))
+    .filter((w) => w.length > 2);
+
 function sameGuest(a: Entry, b: Entry) {
   if (!a.guest || !b.guest) return true;
-  const words = new Set(a.guest.toLowerCase().split(/\s+/).filter((w) => w.length > 2));
-  return b.guest.toLowerCase().split(/\s+/).some((w) => words.has(w));
+  const words = new Set(guestTokens(a.guest));
+  return guestTokens(b.guest).some((w) => words.has(w));
 }
 
 /** Whether a later entry continues the same issue. A missed join shows two items; a wrong join can hide one, so this is strict. */
