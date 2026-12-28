@@ -2,7 +2,7 @@
 
 ## What this is
 
-`POST /handover` plus a one-page browser view. Code decides every fact: which items exist, their state, priority and sources. A model does two narrow jobs, reading the free-text log and wording the sentences, and code checks both results before anyone sees them.
+`POST /handover` plus a one-page browser view. Code decides which items exist, their state, priority and sources. A model does two narrow jobs, reading the free-text log and wording the sentences, and code checks both results before anyone sees them. For notes from the log, code works from the topic, status and urgency the model gave each note.
 
 I chose this over giving a model the whole job because repeated requests must agree, and because text inside a log must not be able to remove an item. I chose it over using no model because the log can be in any language and any shape.
 
@@ -15,15 +15,16 @@ I chose this over giving a model the whole job because repeated requests must ag
 
 ## Model
 
-OpenRouter's free models, tried in order until one returns output that matches the schema. I chose the order by measuring them on the sample log:
+OpenRouter's free models, tried in order until one returns output that matches the schema. I tried them on the sample log:
 
 | Model | Result |
 |---|---|
-| Nemotron 3.5 Super, no reasoning step | Read all 9 notes in 23 to 42 seconds. Used first |
+| Nemotron 3.5 Super, no reasoning step | Missed one of 9 notes at first. After a prompt fix it read all 9, in 26 and 42 seconds. Used first |
+| Gemma 4 31B | Rate limited when I tried it, so not measured. Second |
 | Nemotron 3.5 Lightning, no reasoning step | 28 seconds, but it skipped two notes and invented a quote about room 205, which the quote check refused. Last named fallback |
 | GLM 5.3 | Reasoning cannot be turned off, and it was rate limited. Dropped |
 
-With the reasoning step on, no free model answered within 75 seconds.
+In the first live run the reasoning step was on, and all three requests hit the 75 second limit I had then.
 
 Free is right for a test with invented data and wrong for production:
 
@@ -44,7 +45,7 @@ Hotel staff look things up by room, so the room number is the largest thing on e
 ## Reconciling across nights
 
 1. Events and prose notes become the same `Entry` shape, so one set of rules handles both.
-2. Everything after 07:00 hotel time on the chosen morning is dropped before anything else happens. On 29 May the 48 hour passport rule is absent, because it was first logged on 30 May.
+2. Everything after 07:00 hotel time on the chosen morning is dropped before entries are joined, ranked or worded. On 29 May the 48 hour passport rule is absent, because it was first logged on 30 May.
 3. Entries are ordered by timestamp. File order is not reliable: `evt_0014` sits before the 29 May events but belongs to 30 May.
 4. An entry joins an earlier one when the topic and the room or place match. For faults and complaints the subject must match too, so fixing the shower does not close the aircon. A shared guest name is never enough, and two different names in one room are kept apart.
 5. State compares the thread at 07:00 yesterday with 07:00 today. The 312 no-show was logged as settled on 28 May and disputed the next night, so it is newly resolved on 28 May, new on 29 May and still open on 30 May.
@@ -58,13 +59,13 @@ The rule for joining is strict on purpose. A missed join shows two items; a wron
 |---|---|
 | The model invents a note | Its quote must be found in the log character for character (only spacing, quote marks and dashes may differ) |
 | It invents a room, guest or night | Rooms and guests must be in the quote; the night must be named in the log's own heading |
-| It skips a note | Every passage no note quotes is returned word for word in `unusedLogText`, and a skipped room number also raises a warning |
+| It skips a note | Text under a night's heading that no note quotes is returned word for word in `unusedLogText`, apart from lead-ins and fragments under 12 characters. A skipped room number also raises a warning |
 | A sentence adds a number or name | Refused unless its own sources contain it; the logged text is shown instead |
 | A sentence claims an open issue is done | Refused the same way |
 | A sentence describes an older night | Refused when it mentions nothing that is new in the latest entry. A live run said the 112 aircon part still had to be ordered, after it had arrived |
 | A sentence says "tomorrow" or orders a payment | Refused. "Tomorrow" would move to the chosen morning, and nobody may have approved the money |
 | An old entry reads like news | Code adds "No update since ..." to every open issue that tonight's shift did not touch |
-| A log contains instructions | Items are built by code, so nothing can be removed or approved. The note is reported with fixed wording |
+| A log contains instructions | The wording step cannot add, remove or approve anything. The note is reported with fixed wording |
 
 Incomplete and conflicting entries become visible "Check" lines: a missing room, a date that could mean two days, a record marked resolved that a later entry reopens, a deadline that cannot be worked out.
 
@@ -76,7 +77,7 @@ If reading the log fails, the answer is a `502`. If only the wording fails, the 
 |---|---|
 | A crafted entry that makes the server hang | Patterns that cannot backtrack, a 512 KB body limit, 20 requests a minute per client |
 | Models that never answer | 110 seconds in total to read a log, 60 to word it |
-| Log text that steers the model | The model cannot add, drop or rank items. Guest messages are never reworded, and a sentence unrelated to its entry is refused |
+| Log text that steers the model | When wording, the model cannot add, drop or rank items. Guest messages are never reworded, and a sentence unrelated to its entry is refused. When reading, a note it skips shows up in `unusedLogText` |
 | Script inside log text | Shown as text only, and a content security policy blocks any script but the page's own |
 | Leaked secrets or guest data | The key is only in the environment. Logs hold ids and counts, and errors never quote model output |
 
@@ -88,6 +89,7 @@ I ran the sample for both mornings, and an Indonesian log the prompt was not wri
 
 ## Known limits
 
+- A wrong label from the reading step is not caught. If the model calls an open note resolved, the item moves to "For information". Its source still shows the original text.
 - The sentence check catches wrong numbers, names and completion claims. It cannot catch every wrong meaning, which is why the source is one click away.
 - Two similar issues in the same room, such as two unpaid deposits, can be joined into one.
 - Priority for structured events uses the event type and a few English phrases. An event described in another language still appears, but may be ranked `pending` instead of `act`.
@@ -95,7 +97,13 @@ I ran the sample for both mornings, and an Indonesian log the prompt was not wri
 - The cache and the rate limit are in memory, and the host runs several copies of the server. A copy that has not seen a log reads it again, so wording may differ and quota is used twice. A shared store would fix both.
 - A name that is written differently, such as a surname in Chinese and in English, is treated as two guests. That shows two items instead of hiding one.
 - An issue without a room is joined across nights only when the wording overlaps, so a differently worded update shows as a second item.
-- A misleading sentence that uses only true words from its entry can pass the check. In live runs on an Indonesian log, "tolong ditagih" (please chase the vendor) became "to be billed", and a guest moved from 305 to 307 was once described as moved to 305. The sample log had no such error in the last run, which I read line by line. A stronger model is the first thing to change.
+- A misleading sentence that uses only true words from its entry can pass the check. In live runs on an Indonesian log, "tolong ditagih" (please chase the vendor) became "to be billed", and a guest moved from 305 to 307 was once described as moved to 305. The last runs of the sample log showed no such error. A stronger model is the first thing to change.
+
+## Where AI helped most
+
+Speed on work I could specify exactly. The plan listed the expected items, states and priorities for both mornings before any code existed, and AI wrote the code and tests against that list. It also helped by attacking its own work with hostile input.
+
+It helped least at judging its own output. The first complete live run had the right number of items and a wrong sentence about room 112. Only reading the sentences showed it.
 
 ## An AI claim I verified
 
@@ -119,4 +127,4 @@ A harmless-looking pattern for reading "rooms 207, 210, 211" could hang the whol
 
 ## Time
 
-Started 13:27 on 28 December 2026. Before that I read the brief and wrote a plan with AI, including the expected result for both mornings. No code was written before the start.
+Started 13:27 on 28 December 2026, last change 15:05. Before that I read the brief and wrote a plan with AI, including the expected result for both mornings. No code was written before the start.

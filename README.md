@@ -15,7 +15,7 @@ curl -s $HOST/sample | jq '{hotel, events, proseText, morningDate: "2026-05-30"}
   curl -sS -X POST $HOST/handover -H 'content-type: application/json' --data-binary @-
 ```
 
-A new log takes two model calls: 20 to 70 seconds in my runs. Repeats usually come from memory in under a second. The host runs several copies of the server, and a copy that has not seen the log reads it again.
+A new log takes two model calls: 20 to 70 seconds in my runs. A repeat takes under a second when it reaches a copy of the server that has seen the log. The host runs several copies, and in my test half of the repeats had to read the log again.
 
 ## Run it locally
 
