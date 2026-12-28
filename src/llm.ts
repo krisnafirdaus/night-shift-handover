@@ -1,9 +1,15 @@
 import { createHash } from "node:crypto";
-import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import type { z } from "zod";
+import { z } from "zod";
 
-const MODEL = "claude-opus-5-6";
+const DEFAULT_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
+const DEFAULT_MODELS = [
+  "z-ai/glm-5.3:free",
+  "nvidia/nemotron-3.5-super-vl:free",
+  "google/gemma-4-31b-it:free",
+  "openrouter/free",
+];
+const REQUEST_TIMEOUT_MS = 45_000;
+const MAX_TOKENS = 8192;
 
 /** The model could not produce usable output. `code` says why, for the log and the API error. */
 export class GenerationError extends Error {
@@ -16,42 +22,241 @@ export class GenerationError extends Error {
 
 export type Generated<T> = { value: T; model: string; inputTokens: number; outputTokens: number; durationMs: number };
 
-let client: Anthropic | undefined;
+export type GenerateOptions = {
+  fetch?: typeof globalThis.fetch;
+};
 
-async function request<T>(schema: z.ZodType<T>, system: string, user: string): Promise<Generated<T>> {
-  const started = Date.now();
-  try {
-    client ??= new Anthropic({ timeout: 90_000, maxRetries: 1 });
-    const res = await client.beta.messages.parse({
-      model: MODEL,
-      max_tokens: 16_000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "medium", format: betaZodOutputFormat(schema) },
-      system,
-      messages: [{ role: "user", content: user }],
-    });
-    if (res.stop_reason !== "end_turn" || !res.parsed_output) throw new GenerationError(`model_${res.stop_reason ?? "no_output"}`);
-    return { value: res.parsed_output, model: res.model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens, durationMs: Date.now() - started };
-  } catch (err) {
-    if (err instanceof GenerationError) throw err;
-    if (err instanceof Anthropic.APIConnectionTimeoutError) throw new GenerationError("model_timeout", { cause: err });
-    if (err instanceof Anthropic.AuthenticationError) throw new GenerationError("model_auth", { cause: err });
-    if (err instanceof Anthropic.RateLimitError) throw new GenerationError("model_rate_limited", { cause: err });
-    if (err instanceof Anthropic.APIError) throw new GenerationError(`model_http_${err.status ?? "connection"}`, { cause: err });
-    throw new GenerationError("model_call_failed", { cause: err });
+type OpenRouterChoice = {
+  finish_reason?: string | null;
+  message?: {
+    content?: string | Array<{ type?: string; text?: string } | string> | null;
+  };
+};
+
+type OpenRouterResponse = {
+  model?: string;
+  usage?: { prompt_tokens?: number; completion_tokens?: number };
+  choices?: OpenRouterChoice[];
+};
+
+function resolveEndpoint(): string {
+  const raw = process.env.OPENROUTER_BASE_URL?.trim();
+  if (!raw) return DEFAULT_ENDPOINT;
+  return raw.endsWith("/chat/completions") ? raw : `${raw.replace(/\/+$/, "")}/chat/completions`;
+}
+
+function resolveModels(): string[] {
+  const raw = process.env.OPENROUTER_MODELS?.trim();
+  if (!raw) return DEFAULT_MODELS;
+  const parsed = raw.split(",").map((m) => m.trim()).filter(Boolean);
+  return parsed.length ? parsed : DEFAULT_MODELS;
+}
+
+function enforceStrictObjects(node: unknown): void {
+  if (!node || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (const item of node) enforceStrictObjects(item);
+    return;
   }
+  const obj = node as Record<string, unknown>;
+  if (obj.type === "object" && obj.additionalProperties === undefined) {
+    obj.additionalProperties = false;
+  }
+  for (const value of Object.values(obj)) enforceStrictObjects(value);
+}
+
+function toStrictJsonSchema<T>(schema: z.ZodType<T>): Record<string, unknown> {
+  const raw = z.toJSONSchema(schema) as Record<string, unknown>;
+  const { $schema: _ignored, ...rest } = raw;
+  enforceStrictObjects(rest);
+  return rest;
+}
+
+function extractTextContent(content: NonNullable<OpenRouterChoice["message"]>["content"]): string | null {
+  if (typeof content === "string") return content.trim() || null;
+  if (Array.isArray(content)) {
+    const joined = content
+      .map((part) => (typeof part === "string" ? part : part?.type === "text" && typeof part.text === "string" ? part.text : ""))
+      .join("")
+      .trim();
+    return joined || null;
+  }
+  return null;
+}
+
+function parseJsonObject(raw: string): unknown {
+  let cleaned = raw.trim();
+  const fenced = cleaned.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i);
+  if (fenced) cleaned = fenced[1]!.trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new SyntaxError("No valid JSON object found");
+  }
+}
+
+type AttemptFailure = { code: string; cause?: unknown };
+
+async function callOpenRouter(
+  fetchFn: typeof globalThis.fetch,
+  endpoint: string,
+  apiKey: string,
+  model: string,
+  system: string,
+  user: string,
+  responseFormat: Record<string, unknown>,
+): Promise<{ ok: true; data: OpenRouterResponse } | { ok: false; status: number; failure: AttemptFailure }> {
+  let res: Response;
+  try {
+    res = await fetchFn(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://github.com/krisnafirdaus/night-shift-handover",
+        "X-Title": "Night-Shift Handover",
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        max_tokens: MAX_TOKENS,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: user },
+        ],
+        response_format: responseFormat,
+      }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (err) {
+    if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+      return { ok: false, status: 0, failure: { code: "model_timeout", cause: err } };
+    }
+    return { ok: false, status: 0, failure: { code: "model_call_failed", cause: err } };
+  }
+
+  if (res.status === 401 || res.status === 403) {
+    throw new GenerationError("model_auth");
+  }
+  if (res.status === 429) {
+    return { ok: false, status: 429, failure: { code: "model_rate_limited", cause: new Error("OpenRouter rate limited (429)") } };
+  }
+  if (!res.ok) {
+    await res.text().catch(() => "");
+    return { ok: false, status: res.status, failure: { code: `model_http_${res.status}`, cause: new Error(`OpenRouter HTTP ${res.status}`) } };
+  }
+
+  try {
+    const data = (await res.json()) as OpenRouterResponse;
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, status: res.status, failure: { code: "model_invalid_output", cause: err } };
+  }
+}
+
+async function request<T>(
+  schema: z.ZodType<T>,
+  system: string,
+  user: string,
+  options?: GenerateOptions,
+): Promise<Generated<T>> {
+  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
+  if (!apiKey) throw new GenerationError("model_auth");
+
+  const started = Date.now();
+  const fetchFn = options?.fetch ?? globalThis.fetch;
+  const endpoint = resolveEndpoint();
+  const models = resolveModels();
+  const jsonSchema = toStrictJsonSchema(schema);
+
+  let lastCode = "model_call_failed";
+  let lastCause: unknown;
+
+  for (const model of models) {
+    let attempt = await callOpenRouter(fetchFn, endpoint, apiKey, model, system, user, {
+      type: "json_schema",
+      json_schema: { name: "response", strict: true, schema: jsonSchema },
+    });
+
+    if (!attempt.ok && attempt.status === 400) {
+      const schemaSystem = `${system}\n\nReturn ONLY a valid JSON object matching this JSON Schema:\n${JSON.stringify(jsonSchema)}`;
+      attempt = await callOpenRouter(fetchFn, endpoint, apiKey, model, schemaSystem, user, {
+        type: "json_object",
+      });
+    }
+
+    if (!attempt.ok) {
+      lastCode = attempt.failure.code;
+      lastCause = attempt.failure.cause;
+      continue;
+    }
+
+    const choice = attempt.data.choices?.[0];
+    if (choice?.finish_reason === "length") {
+      lastCode = "model_max_tokens";
+      lastCause = new Error(`Model ${model} stopped at max_tokens`);
+      continue;
+    }
+
+    const text = extractTextContent(choice?.message?.content);
+    if (!text) {
+      lastCode = "model_invalid_output";
+      lastCause = new Error(`Model ${model} returned empty content`);
+      continue;
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = parseJsonObject(text);
+    } catch (err) {
+      lastCode = "model_invalid_output";
+      lastCause = err;
+      continue;
+    }
+
+    const validated = schema.safeParse(parsed);
+    if (!validated.success) {
+      lastCode = "model_invalid_output";
+      lastCause = new Error(`Schema validation failed (${validated.error.issues.length} issue(s))`);
+      continue;
+    }
+
+    return {
+      value: validated.data,
+      model: attempt.data.model ?? model,
+      inputTokens: attempt.data.usage?.prompt_tokens ?? 0,
+      outputTokens: attempt.data.usage?.completion_tokens ?? 0,
+      durationMs: Date.now() - started,
+    };
+  }
+
+  throw new GenerationError(lastCode, { cause: lastCause });
 }
 
 const cache = new Map<string, Promise<Generated<unknown>>>();
 const CACHE_LIMIT = 200;
 
+/** Clears the in-memory generation cache (intended for tests). */
+export function clearCache(): void {
+  cache.clear();
+}
+
 /** Same input, same answer: repeated and concurrent requests share one model call. Failures are not kept. */
-export async function generate<T>(schema: z.ZodType<T>, system: string, user: string): Promise<Generated<T> & { cached: boolean }> {
+export async function generate<T>(
+  schema: z.ZodType<T>,
+  system: string,
+  user: string,
+  options?: GenerateOptions,
+): Promise<Generated<T> & { cached: boolean }> {
   const key = createHash("sha256").update(system).update("\0").update(user).digest("hex");
   const hit = cache.get(key) as Promise<Generated<T>> | undefined;
   if (hit) return { ...(await hit), cached: true };
-  const call = request(schema, system, user);
+  const call = request(schema, system, user, options);
   cache.set(key, call);
   if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
   try {
