@@ -58,7 +58,7 @@ describe("llm generate()", () => {
     expect(headers.Authorization).toBe("Bearer test-openrouter-key");
 
     const body = JSON.parse(String(capturedInit?.body));
-    expect(body.model).toBe("z-ai/glm-5.3:free");
+    expect(body.model).toBe("nvidia/nemotron-3.5-super-vl:free");
     expect(body.temperature).toBe(0);
     expect(body.max_tokens).toBe(8192);
     expect(body.response_format.type).toBe("json_schema");
@@ -76,13 +76,13 @@ describe("llm generate()", () => {
   });
 
   it("retries the same model with json_object when json_schema returns HTTP 400", async () => {
-    const payloads: Array<{ model: string; response_format: { type: string }; system: string }> = [];
+    const payloads: Array<{ reasoning?: unknown; model: string; response_format: { type: string }; system: string }> = [];
     let calls = 0;
 
     const mockFetch: typeof fetch = async (_url, init) => {
       calls++;
       const body = JSON.parse(String(init?.body));
-      payloads.push({ model: body.model, response_format: body.response_format, system: body.messages[0].content });
+      payloads.push({ reasoning: body.reasoning, model: body.model, response_format: body.response_format, system: body.messages[0].content });
       if (calls === 1) return new Response("json_schema not supported", { status: 400 });
       return okCompletion(JSON.stringify({ answer: "fallback-format", count: 3 }), "z-ai/glm-5.3:free");
     };
@@ -93,6 +93,7 @@ describe("llm generate()", () => {
     expect(payloads[0]!.response_format.type).toBe("json_schema");
     expect(payloads[1]!.response_format.type).toBe("json_object");
     expect(payloads[1]!.system).toContain("JSON Schema");
+    expect(payloads.map((p) => "reasoning" in p && p.reasoning)).toEqual([{ enabled: false }, undefined]);
   });
 
   it("falls back to the next model on 429 or invalid schema output", async () => {

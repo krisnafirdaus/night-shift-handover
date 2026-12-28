@@ -28,7 +28,7 @@ function loadSample() {
 function contentSecurityPolicy() {
   const html = readFileSync(path("../public/index.html"), "utf8");
   const hash = (tag: string) => `'sha256-${createHash("sha256").update(html.split(`<${tag}>`)[1]!.split(`</${tag}>`)[0]!).digest("base64")}'`;
-  return `default-src 'none'; script-src ${hash("script")}; style-src ${hash("style")}; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  return `default-src 'none'; script-src ${hash("script")}; style-src ${hash("style")}; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 }
 
 const usage = (g: Generated<unknown> & { cached: boolean }) => ({ model: g.model, cached: g.cached, durationMs: g.durationMs, inputTokens: g.inputTokens, outputTokens: g.outputTokens });

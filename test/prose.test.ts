@@ -52,4 +52,11 @@ describe("verifyNotes", () => {
     const [badCount] = verifyNotes([{ ...mandarin, summary: "2 nights no-show charge taken for 312." }], sampleProse, "+08:00", "2026-05-30").entries;
     expect(badCount!.summary).toBeNull();
   });
+
+  it("keeps the parts of the log that no note quotes", () => {
+    const left = (notes: ProseNote[]) => verifyNotes(notes, sampleProse, "+08:00", "2026-05-30").leftovers.map((l) => l.text).join(" | ");
+    expect(left(sampleNotes)).not.toMatch(/Coffee machine|Room 112/);
+    expect(left(sampleNotes)).not.toMatch(/Some nights the front-desk|Few things/);
+    expect(left(sampleNotes.filter((n) => n.place !== "back office"))).toContain("Coffee machine in the back is acting up too");
+  });
 });

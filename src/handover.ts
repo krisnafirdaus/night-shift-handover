@@ -36,9 +36,10 @@ export async function buildHandover(input: HandoverRequest, deps?: Partial<Deps>
   const log: Log = deps?.log ?? (() => {});
   const base = { morningDate, hotel: { id: hotel.id, name: hotel.name } };
   const warnings: string[] = [];
+  let unusedLogText: string[] = [];
   const prose = input.proseText.trim();
   if (input.events.length === 0 && prose === "") {
-    return { ...base, items: [], sources: {}, warnings: ["No input received; verify the feed."] };
+    return { ...base, items: [], sources: {}, unusedLogText: [], warnings: ["No input received; verify the feed."] };
   }
 
   const window = shiftWindow(morningDate, tz);
@@ -50,12 +51,14 @@ export async function buildHandover(input: HandoverRequest, deps?: Partial<Deps>
     const notes = await deps.extract(input.proseText, events);
     const verified = verifyNotes(notes, input.proseText, tz, morningDate);
     entries.push(...verified.entries);
+    unusedLogText = verified.leftovers.filter((l) => !l.morning || l.morning <= morningDate).map((l) => l.text);
     log(verified.rejected.length || verified.uncoveredRooms.length ? "warn" : "info", "prose.verified", {
       notes: notes.length,
       accepted: verified.entries.length,
       rejected: verified.rejected,
       undated: verified.entries.filter((e) => e.undated).length,
       uncoveredRooms: verified.uncoveredRooms,
+      leftovers: verified.leftovers.length,
     });
     if (verified.rejected.length) warnings.push(`${verified.rejected.length} note(s) read from the written log could not be matched to its text and were left out; check the log.`);
     if (verified.uncoveredRooms.length) warnings.push(`The written log mentions ${verified.uncoveredRooms.join(", ")} in text that did not become an item; check the log.`);
@@ -80,6 +83,7 @@ export async function buildHandover(input: HandoverRequest, deps?: Partial<Deps>
 
   const items = threads.map((t, i) => ({
     id: t.id,
+    where: t.where,
     text: worded[i]!.text,
     priority: t.priority,
     state: t.state,
@@ -100,5 +104,5 @@ export async function buildHandover(input: HandoverRequest, deps?: Partial<Deps>
     openItems: items.filter((i) => i.state === "still_open").length,
     warnings: warnings.length,
   });
-  return { ...base, items, sources, warnings };
+  return { ...base, items, sources, warnings, unusedLogText };
 }

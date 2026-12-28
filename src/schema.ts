@@ -41,6 +41,8 @@ export type Flag = {
 
 export type HandoverItem = {
   id: string;
+  /** Location that `text` starts with, such as "Room 309"; empty when none was logged. */
+  where: string;
   text: string;
   priority: Priority;
   state: State;
@@ -59,4 +61,6 @@ export type HandoverResponse = {
   items: HandoverItem[];
   sources: Record<string, Source>;
   warnings: string[];
+  /** Parts of the written log that did not become an item, word for word, so nothing in it is lost. */
+  unusedLogText: string[];
 };

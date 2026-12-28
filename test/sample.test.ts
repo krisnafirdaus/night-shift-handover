@@ -138,4 +138,9 @@ describe("other mornings", () => {
     const strip = (h: HandoverResponse) => h.items.map((i) => [i.refs, i.state, i.priority]);
     expect(strip(await run("2026-05-30", [...sample.events].reverse()))).toEqual(strip(await run("2026-05-30")));
   });
+
+  it("does not show leftovers of a log that was written after the chosen morning", async () => {
+    expect((await run("2026-05-27")).unusedLogText).toEqual([]);
+    expect((await run("2026-05-29")).unusedLogText.join()).toContain("Hi all, covering tonight");
+  });
 });

@@ -2,14 +2,15 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 const DEFAULT_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
+/** Tried in order. On the sample log the first read all nine notes; lightning skipped two and misquoted one. */
 const DEFAULT_MODELS = [
-  "z-ai/glm-5.3:free",
   "nvidia/nemotron-3.5-super-vl:free",
   "google/gemma-4-31b-it:free",
+  "nvidia/nemotron-3.5-lightning:free",
   "openrouter/free",
 ];
-const REQUEST_TIMEOUT_MS = 45_000;
-const DEFAULT_BUDGET_MS = 75_000;
+const REQUEST_TIMEOUT_MS = 60_000;
+const DEFAULT_BUDGET_MS = 110_000;
 const MAX_TOKENS = 8192;
 
 /** The model could not produce usable output. `code` says why, for the log and the API error. */
@@ -114,7 +115,7 @@ async function callOpenRouter(
   model: string,
   system: string,
   user: string,
-  responseFormat: Record<string, unknown>,
+  options: Record<string, unknown>,
   timeoutMs: number,
 ): Promise<{ ok: true; data: OpenRouterResponse } | { ok: false; status: number; failure: AttemptFailure }> {
   let res: Response;
@@ -133,7 +134,7 @@ async function callOpenRouter(
           { role: "system", content: system },
           { role: "user", content: user },
         ],
-        response_format: responseFormat,
+        ...options,
       }),
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -187,14 +188,16 @@ async function request<T>(
   for (const model of models) {
     if (timeLeft() <= 0) break;
     let attempt = await callOpenRouter(fetchFn, endpoint, apiKey, model, system, user, {
-      type: "json_schema",
-      json_schema: { name: "response", strict: true, schema: jsonSchema },
+      response_format: { type: "json_schema", json_schema: { name: "response", strict: true, schema: jsonSchema } },
+      // Reading a log is extraction. With a reasoning step the free models did not finish it in time.
+      reasoning: { enabled: false },
     }, timeLeft());
 
+    // Some models reject the schema, others insist on reasoning. Ask again without either.
     if (!attempt.ok && attempt.status === 400 && timeLeft() > 0) {
       const schemaSystem = `${system}\n\nReturn ONLY a valid JSON object matching this JSON Schema:\n${JSON.stringify(jsonSchema)}`;
       attempt = await callOpenRouter(fetchFn, endpoint, apiKey, model, schemaSystem, user, {
-        type: "json_object",
+        response_format: { type: "json_object" },
       }, timeLeft());
     }
 

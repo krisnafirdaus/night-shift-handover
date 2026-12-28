@@ -97,5 +97,5 @@ export async function wordThreads(threads: Thread[]) {
       entries: t.entries.map((e) => ({ ref: e.id, when: e.when, status: e.rawStatus, text: e.text })),
     }));
   // Shorter than reading the log: when wording is late, the logged text is good enough.
-  return generate(z.object({ items: z.array(Wording) }), SYSTEM, JSON.stringify(issues, null, 1), { budgetMs: 45_000 });
+  return generate(z.object({ items: z.array(Wording) }), SYSTEM, JSON.stringify(issues, null, 1), { budgetMs: 60_000 });
 }
