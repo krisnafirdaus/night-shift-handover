@@ -59,4 +59,23 @@ describe("verifyNotes", () => {
     expect(left(sampleNotes)).not.toMatch(/Some nights the front-desk|Few things/);
     expect(left(sampleNotes.filter((n) => n.place !== "back office"))).toContain("Coffee machine in the back is acting up too");
   });
+
+  it("gives a note the night of the heading it stands under when the model gets its date wrong", () => {
+    const notes = sampleNotes.map((n) => (n.rooms.includes("208") ? { ...n, morning: "2026-05-29", heading: null } : n));
+    expect(verifyNotes(notes, sampleProse, "+08:00", "2026-05-30").entries.find((e) => e.rooms.includes("208"))).toMatchObject({ undated: false, morning: "2026-05-28" });
+  });
+
+  it("does not carry a night across the next heading", () => {
+    const prose = "## Night of 9 to 10 Jun\n\n- Room 101 tap drips.\n\n## Another night\n\n- Room 102 tap drips.";
+    const base = { ...sampleNotes[1]!, summary: "Tap drips.", heading: "## Night of 9 to 10 Jun", morning: "2026-06-10" };
+    const v = verifyNotes([{ ...base, quote: "Room 101 tap drips.", rooms: ["101"] }, { ...base, quote: "Room 102 tap drips.", rooms: ["102"], heading: null, morning: null }], prose, "+08:00", "2026-06-12");
+    expect(v.entries.map((e) => e.undated)).toEqual([false, true]);
+  });
+
+  it("accepts the same amount written with another thousands separator", () => {
+    const v = verifyNotes([{ ...sampleNotes[1]!, quote: "bayar deposit Rp 300.000 tunai", rooms: [], summary: "Deposit of Rp 300,000 paid in cash." }], "bayar deposit Rp 300.000 tunai", "+07:00", "2026-06-10");
+    expect(v.entries[0]!.summary).toContain("300,000");
+    const wrong = verifyNotes([{ ...sampleNotes[1]!, quote: "bayar deposit Rp 300.000 tunai", rooms: [], summary: "Deposit of Rp 3,000,000 paid." }], "bayar deposit Rp 300.000 tunai", "+07:00", "2026-06-10");
+    expect(wrong.entries[0]!.summary).toBeNull();
+  });
 });

@@ -105,7 +105,8 @@ function priorityOf(entries: Entry[], isOpen: boolean, morning: string, tz: stri
   return "pending";
 }
 
-const inSentence = (when: string) => when.replace(/^Night/, "the night");
+/** "Night of 27 to 28 May" as it reads inside a sentence. */
+export const inSentence = (when: string) => when.replace(/^Night/, "the night");
 
 const TOMORROW = /\btomorrow\b|明天|明早|明日|\bbesok\b|\besok\b|\bmañana\b|\bdemain\b|\bmorgen\b|내일|พรุ่งนี้/i;
 const STILL_HELD = /\b(holding|still (?:here|held|waiting|with us)|to be (?:collected|picked up)|awaiting)\b/i;

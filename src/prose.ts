@@ -42,7 +42,9 @@ export function locate(quote: string, text: string): { start: number; text: stri
   return null;
 }
 
-export const numbersIn = (text: string) => text.match(/\d+(?:[.,:]\d+)*/g) ?? [];
+/** Numbers as written, except that 300.000 and 300,000 both read as 300000. */
+export const numbersIn = (text: string) =>
+  (text.match(/\d+(?:[.,:]\d+)*/g) ?? []).map((n) => (/^\d{1,3}([.,])\d{3}(?:\1\d{3})*$/.test(n) ? n.replace(/[.,]/g, "") : n));
 
 const WORD_MAP: Record<string, string> = {
   one: "1", satu: "1",
@@ -133,9 +135,19 @@ export function verifyNotes(notes: ProseNote[], prose: string, tz: string, fallb
   });
   found.sort((a, b) => a.hit.start - b.hit.start);
 
+  // The headings that verified notes stand under. A note whose own date fails takes the night of the heading above it.
+  const nights = found.flatMap(({ note }) => {
+    const morning = verifiedMorning(note, prose);
+    return morning ? [{ morning, heading: locate(note.heading!, prose)! }] : [];
+  });
+  const nightAbove = (at: number) => {
+    const above = nights.filter((n) => n.heading.start < at).sort((a, b) => b.heading.start - a.heading.start)[0];
+    return above && !/^#/m.test(prose.slice(above.heading.start + above.heading.text.length, at)) ? above.morning : null;
+  };
+
   const perNight = new Map<string, number>();
   const entries = found.map(({ note, hit }): Entry => {
-    const morning = verifiedMorning(note, prose);
+    const morning = verifiedMorning(note, prose) ?? nightAbove(hit.start);
     const night = morning ?? fallbackMorning;
     const label = morning ?? "undated";
     const n = (perNight.get(label) ?? 0) + 1;
@@ -143,7 +155,7 @@ export function verifyNotes(notes: ProseNote[], prose: string, tz: string, fallb
 
     const digits = new Set(numbersIn(hit.text));
     const supported = numbersSupportedBy(hit.text);
-    const place = note.place && numbersIn(note.place).every((d) => digits.has(d) || hit.text.includes(d)) ? note.place : null;
+    const place = note.place && numbersIn(note.place).every((d) => digits.has(d)) ? note.place : null;
     let rooms = note.rooms.filter((r) => digits.has(r));
     if (!rooms.length && place) {
       rooms = [...new Set((place.match(/\b(?!(?:19|20)\d\d\b)\d{3,4}\b/g) ?? []).filter((r) => digits.has(r)))];

@@ -181,7 +181,7 @@ const GROUPS = [
 function stateLine(item) {
   const when = String(item.lastUpdate ?? "").replace(/^Night/, "night");
   const [lead, rest] = {
-    still_open: ["Still open", `, last update ${when}`],
+    still_open: ["Still open", item.text.includes(`No update since`) ? "" : `, last update ${when}`],
     new_tonight: ["New tonight", `, logged ${when}`],
     newly_resolved: ["Resolved tonight", `, ${when}`],
     resolved_earlier: ["Resolved earlier", `, ${when}`],

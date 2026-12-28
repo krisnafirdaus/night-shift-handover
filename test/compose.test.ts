@@ -19,10 +19,12 @@ describe("model wording", () => {
     ["an invented room", "Collect the deposit from room 310."],
     ["an invented name", "Collect the deposit; ask Farid about it."],
     ["a claim that an open issue is done", "The deposit is now paid."],
+    ["a relative date, which would move to the chosen morning", "Collect the SGD 100 deposit before the guest checks out tomorrow."],
+    ["an order to move money nobody approved", "Charge the SGD 100 deposit to the card."],
     ["nothing", " "],
   ])("falls back to the logged text for %s", async (_name, text) => {
     const i = await item(say("t_evt_0007", text), "t_evt_0007");
-    expect(i.text).toMatch(/^Room 309: Guest checks out tomorrow morning\. The SGD 100 deposit was never collected/);
+    expect(i.text).toMatch(/^Room 309: Logged Sat 30 May, 00:45: Guest checks out tomorrow morning\. The SGD 100 deposit was never collected/);
   });
 
   it("keeps a concern only when its quote is in the cited entry", async () => {
@@ -38,6 +40,12 @@ describe("model wording", () => {
     expect((await item(say("t_evt_0002", stale), "t_evt_0002")).text).toMatch(/part for room 112 has arrived/);
     const current = "Meet the vendor on Saturday morning; the compressor part has arrived.";
     expect((await item(say("t_evt_0002", current), "t_evt_0002")).text).toContain(current);
+  });
+
+  it("says so when an open issue has no news from the night that just ended", async () => {
+    const i = await item(say("t_evt_0017", "Decide whether to refund the SGD 100 deposit and send the invoice."), "t_evt_0017");
+    expect(i.text).toMatch(/invoice\. No update since Fri 29 May, 04:50\.$/);
+    expect((await item(say("t_evt_0023", "Decide whether to charge the SGD 500 damage fee."), "t_evt_0023")).text).not.toMatch(/No update/);
   });
 
   it("does not repeat a gap that is already flagged", async () => {

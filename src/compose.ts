@@ -3,7 +3,7 @@ import { generate } from "./llm.ts";
 import { locate, numbersIn, numbersSupportedBy } from "./prose.ts";
 import type { Entry } from "./entries.ts";
 import type { Flag } from "./schema.ts";
-import { subjectWords, type Thread } from "./threads.ts";
+import { inSentence, subjectWords, type Thread } from "./threads.ts";
 
 export const Wording = z.object({
   id: z.string(),
@@ -23,14 +23,21 @@ const keepAsLogged = (t: Thread) => hasInstructions(t) || t.entries.some((e) => 
 function sourceText(t: Thread): string {
   if (hasInstructions(t)) return `${t.where || "Guest note"}: a logged note contains instructions aimed at this tool. Not acted on; read the original and decide.`;
   const last = t.entries.at(-1)!;
-  return withPlace(t, last.summary ?? last.text);
+  const body = last.summary ?? last.text;
+  return withPlace(t, RELATIVE_DAY.test(body) ? `Logged ${inSentence(last.when)}: ${body}` : body);
 }
+/** An open issue nobody touched tonight says so, so an old entry does not read like news. */
+const withAge = (t: Thread, text: string) =>
+  t.state === "still_open" && !t.updatedTonight ? `${text.replace(/([^.!?。！？])$/, "$1.")} No update since ${inSentence(t.lastUpdate)}.` : text;
 const withPlace = (t: Thread, body: string) => (t.where ? `${t.where}: ${body}` : body);
 
 const corpusOf = (t: Thread) => [t.where, ...t.rooms, ...t.flags.map((f) => f.detail), ...t.entries.flatMap((e) => [e.text, e.summary ?? "", e.when, e.guest ?? "", ...e.rooms])].join("\n");
 
 const DONE = /\b(?:has|have|had|was|were|is|are|now|already|been)\s+(resolved|fixed|refunded|approved|submitted|completed|settled|paid|collected|repaired|reversed|scanned|returned)\b/gi;
 const HEDGED = /\b(?:whether|if|until|once|before|unless|that|confirm|check)\b[^.;]*$/i;
+/** These words would silently move to the chosen morning. */
+const RELATIVE_DAY = /\b(?:tomorrow|today|tonight|yesterday|this morning)\b/i;
+const MOVES_MONEY = /(?:^|[.;] )(?:process|refund|charge|pay|approve|reverse|waive|credit)\b/i;
 const COMMON = new Set([
   "room", "rooms", "guest", "mr", "mrs", "ms", "english", "chinese", "i",
   "mandarin", "indonesian", "malay", "thai", "japanese", "korean", "cantonese", "spanish", "french", "german",
@@ -52,6 +59,8 @@ export function problemWith(text: string, t: Thread): string | null {
   const corpus = corpusOf(t);
   const numbers = numbersSupportedBy(corpus);
   if (numbersIn(text).some((n) => !numbers.has(n))) return "number_not_in_source";
+  if (RELATIVE_DAY.test(text)) return "relative_date";
+  if (t.priority !== "fyi" && MOVES_MONEY.test(text)) return "orders_payment";
   const about = subjectWords(corpus);
   if (about.size && ![...subjectWords(text)].some((w) => about.has(w))) return "off_topic";
   const words = corpus.toLowerCase();
@@ -76,11 +85,12 @@ For every issue return its id and:
 
 Rules for text and notes:
 - Entries run from oldest to newest. Say how things stand after the newest one; older entries are only background.
-- "lastEntry" says whether the newest entry is from the night that just ended. If it is from an earlier night, put what it describes in the past, name its day, and say no update is recorded.
+- "lastEntry" says whether the newest entry is from the night that just ended. If it is from an earlier night, put what it describes in the past. The page adds that there is no update.
+- Never write "tomorrow", "today", "tonight" or "yesterday", because they would point to the wrong day. Name the date only if the entry does.
 - Use only facts in that issue's entries. Do not guess causes, outcomes, dates, or what happened since.
 - Write numbers, amounts and times exactly as the entry does.
 - Attribute claims to whoever made them ("guest says").
-- Suggest only an action the entries ask for, or checking something they leave open. Money that nobody has approved is "decide whether to", never "charge" or "refund".`;
+- Suggest only an action the entries ask for, or checking something they leave open. Money that nobody has approved is "decide whether to", never an order to charge, refund, process, waive or reverse.`;
 
 export type Worded = { id: string; text: string; flags: Flag[]; fallback: string | null };
 export type Word = (threads: Thread[]) => Promise<Wording[]>;
@@ -91,12 +101,12 @@ export function applyWording(threads: Thread[], wording: Wording[]): Worded[] {
     if (keepAsLogged(t)) return { id: t.id, text: sourceText(t), flags: t.flags, fallback: null };
     const w = wording.find((x) => x.id === t.id);
     const problem = !w ? "missing" : (problemWith(w.text, t) ?? (outdated(w.text, t) ? "outdated" : null));
-    const flagged = new Set(t.flags.map((f) => (f.kind === "ambiguous_date" ? "missing_details" : f.kind)));
+    const flagged = new Set(t.flags.flatMap((f): string[] => (f.kind === "ambiguous_date" || f.kind === "deadline" ? ["missing_details", "unverified"] : [f.kind])));
     const concerns = (w?.concerns ?? []).filter((c) => !flagged.has(c.kind)).slice(0, 2).flatMap((c): Flag[] => {
       const entry = t.entries.find((e) => e.id === c.ref);
       return entry && locate(c.quote, entry.text) && !problemWith(c.note, t) ? [{ kind: c.kind, detail: c.note.trim() }] : [];
     });
-    return { id: t.id, text: problem ? sourceText(t) : withPlace(t, w!.text.trim()), flags: [...t.flags, ...concerns], fallback: problem };
+    return { id: t.id, text: withAge(t, problem ? sourceText(t) : withPlace(t, w!.text.trim())), flags: [...t.flags, ...concerns], fallback: problem };
   });
 }
 
