@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { locate, verifyNotes, type ProseNote } from "../src/prose.ts";
+import { sampleNotes, sampleProse } from "./fixtures/sample-notes.ts";
+
+const verify = (over: Partial<ProseNote>, prose = sampleProse) => verifyNotes([{ ...sampleNotes[1]!, ...over }], prose, "+08:00", "2026-05-30");
+
+describe("verifyNotes", () => {
+  it("accepts every note of the sample and leaves no room number unexplained", () => {
+    const v = verifyNotes(sampleNotes, sampleProse, "+08:00", "2026-05-30");
+    expect(v.rejected).toEqual([]);
+    expect(v.entries).toHaveLength(sampleNotes.length);
+    expect(v.uncoveredRooms).toEqual([]);
+  });
+
+  it("rejects a quote that is not in the log", () => {
+    expect(verify({ quote: "Room 112 aircon — the manager approved a full refund." })).toMatchObject({ entries: [], rejected: ["quote_not_in_log"] });
+  });
+
+  it("drops rooms, guests and summaries the quote does not support", () => {
+    const [entry] = verify({ rooms: ["112", "999"], guest: "Mr Smith", summary: "Repair costs SGD 400." }).entries;
+    expect(entry).toMatchObject({ rooms: ["112"], guest: null, summary: null });
+  });
+
+  it("does not trust a night the heading does not name", () => {
+    expect(verify({ morning: "2026-05-30" }).entries[0]).toMatchObject({ undated: true });
+    expect(verify({ morning: "2026-02-30" }).entries[0]).toMatchObject({ undated: true });
+    expect(verify({ morning: "2026-05-28" }).entries[0]).toMatchObject({ undated: false });
+  });
+
+  it("names a room the notes skipped", () => {
+    expect(verifyNotes(sampleNotes.filter((n) => !n.rooms.includes("208")), sampleProse, "+08:00", "2026-05-30").uncoveredRooms).toEqual(["208"]);
+  });
+
+  it("returns the original characters when quote marks or spacing differ", () => {
+    expect(locate(`it's "fine" - really`, "So  it’s “fine” –\n really.")?.text).toBe("it’s “fine” –\n really");
+  });
+});

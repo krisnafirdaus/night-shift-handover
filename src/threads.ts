@@ -32,7 +32,6 @@ function sameGuest(a: Entry, b: Entry) {
 
 /** Whether a later entry continues the same issue. A missed join shows two items; a wrong join can hide one, so this is strict. */
 function continues(later: Entry, earlier: Entry): boolean {
-  if (later.relatesTo.includes(earlier.id)) return true;
   if (later.family !== earlier.family) return false;
   const aboutTheRoom = later.family === "room_condition" || later.family === "compliance";
   if (!aboutTheRoom && !sameGuest(later, earlier)) return false;

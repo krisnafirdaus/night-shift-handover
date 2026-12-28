@@ -22,7 +22,6 @@ export type Entry = {
   text: string;
   /** English summary of a prose note; null when the source text should be used. */
   summary: string | null;
-  relatesTo: string[];
   instructions: boolean;
   /** Set for a prose note whose night could not be established. */
   undated: boolean;
@@ -75,7 +74,6 @@ export function eventToEntry(e: HotelEvent, tz: string): Entry {
     urgency: URGENT.test(e.description) ? "urgent" : "follow_up",
     text: e.description,
     summary: null,
-    relatesTo: [],
     instructions: INSTRUCTIONS.test(e.description),
     undated: false,
     morning: null,

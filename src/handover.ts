@@ -42,7 +42,7 @@ export async function buildHandover(input: HandoverRequest, deps?: Partial<Deps>
   if (prose) {
     if (!deps?.extract) throw new Error("no prose extractor configured");
     const notes = await deps.extract(input.proseText, events);
-    const verified = verifyNotes(notes, input.proseText, tz, entries, morningDate);
+    const verified = verifyNotes(notes, input.proseText, tz, morningDate);
     entries.push(...verified.entries);
     if (verified.rejected.length) warnings.push(`${verified.rejected.length} note(s) read from the written log could not be matched to its text and were left out; check the log.`);
     if (verified.uncoveredRooms.length) warnings.push(`The written log mentions ${verified.uncoveredRooms.join(", ")} in text that did not become an item; check the log.`);

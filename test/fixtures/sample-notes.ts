@@ -22,7 +22,6 @@ const note = (needle: string, rest: Partial<ProseNote>): ProseNote => ({
   status: "open",
   urgency: "follow_up",
   summary: "",
-  relatesTo: [],
   instructions: false,
   ...rest,
 });
