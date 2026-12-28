@@ -2,7 +2,7 @@ import { z } from "zod";
 import { generate } from "./llm.ts";
 import { locate, numbersIn, numbersSupportedBy } from "./prose.ts";
 import type { Flag } from "./schema.ts";
-import type { Thread } from "./threads.ts";
+import { subjectWords, type Thread } from "./threads.ts";
 
 export const Wording = z.object({
   id: z.string(),
@@ -11,7 +11,12 @@ export const Wording = z.object({
 });
 export type Wording = z.infer<typeof Wording>;
 
+export const reworded = (threads: Thread[]) => threads.filter((t) => !keepAsLogged(t));
+
 const hasInstructions = (t: Thread) => t.entries.some((e) => e.instructions);
+
+/** Guests write these entries themselves, so they are shown as logged and never reach the wording model. */
+const keepAsLogged = (t: Thread) => hasInstructions(t) || t.entries.some((e) => e.type === "guest_message");
 
 /** Wording that needs no model: the latest entry as logged. */
 function sourceText(t: Thread): string {
@@ -30,12 +35,14 @@ const COMMON = new Set([
   "mandarin", "indonesian", "malay", "thai", "japanese", "korean", "cantonese", "spanish", "french", "german",
 ]);
 
-/** Why a sentence cannot be used, or null. It may only use numbers and names from its own sources, and may not claim an open issue is done. */
+/** Why a sentence cannot be used, or null. It must be about its own sources, use only their numbers and names, and not claim an open issue is done. */
 export function problemWith(text: string, t: Thread): string | null {
   if (!text.trim() || text.length > 400) return "length";
   const corpus = corpusOf(t);
   const numbers = numbersSupportedBy(corpus);
   if (numbersIn(text).some((n) => !numbers.has(n))) return "number_not_in_source";
+  const about = subjectWords(corpus);
+  if (about.size && ![...subjectWords(text)].some((w) => about.has(w))) return "off_topic";
   const words = corpus.toLowerCase();
   for (const m of text.matchAll(/(?<=[a-z0-9,;'’)] )[A-Z][a-z]+/g)) {
     if (!COMMON.has(m[0].toLowerCase()) && !words.includes(m[0].toLowerCase())) return "name_not_in_source";
@@ -69,7 +76,7 @@ export type Word = (threads: Thread[]) => Promise<Wording[]>;
 /** Uses the model's wording where it passes the checks, and the logged text everywhere else. */
 export function applyWording(threads: Thread[], wording: Wording[]): Worded[] {
   return threads.map((t) => {
-    if (hasInstructions(t)) return { id: t.id, text: sourceText(t), flags: t.flags, fallback: null };
+    if (keepAsLogged(t)) return { id: t.id, text: sourceText(t), flags: t.flags, fallback: null };
     const w = wording.find((x) => x.id === t.id);
     const problem = w ? problemWith(w.text, t) : "missing";
     const concerns = (w?.concerns ?? []).slice(0, 2).flatMap((c): Flag[] => {
@@ -81,9 +88,7 @@ export function applyWording(threads: Thread[], wording: Wording[]): Worded[] {
 }
 
 export async function wordThreads(threads: Thread[]) {
-  const issues = threads
-    .filter((t) => !hasInstructions(t))
-    .map((t) => ({
+  const issues = threads.map((t) => ({
       id: t.id,
       location: t.where || "not recorded",
       state: t.state,
@@ -91,5 +96,6 @@ export async function wordThreads(threads: Thread[]) {
       flags: t.flags.map((f) => f.detail),
       entries: t.entries.map((e) => ({ ref: e.id, when: e.when, status: e.rawStatus, text: e.text })),
     }));
-  return generate(z.object({ items: z.array(Wording) }), SYSTEM, JSON.stringify(issues, null, 1));
+  // Shorter than reading the log: when wording is late, the logged text is good enough.
+  return generate(z.object({ items: z.array(Wording) }), SYSTEM, JSON.stringify(issues, null, 1), { budgetMs: 45_000 });
 }

@@ -9,6 +9,7 @@ const DEFAULT_MODELS = [
   "openrouter/free",
 ];
 const REQUEST_TIMEOUT_MS = 45_000;
+const DEFAULT_BUDGET_MS = 75_000;
 const MAX_TOKENS = 8192;
 
 /** The model could not produce usable output. `code` says why, for the log and the API error. */
@@ -24,6 +25,8 @@ export type Generated<T> = { value: T; model: string; inputTokens: number; outpu
 
 export type GenerateOptions = {
   fetch?: typeof globalThis.fetch;
+  /** Time for the whole answer, across every model tried. */
+  budgetMs?: number;
 };
 
 type OpenRouterChoice = {
@@ -100,6 +103,8 @@ function parseJsonObject(raw: string): unknown {
   }
 }
 
+const timedOut = (err: unknown) => err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+
 type AttemptFailure = { code: string; cause?: unknown };
 
 async function callOpenRouter(
@@ -110,6 +115,7 @@ async function callOpenRouter(
   system: string,
   user: string,
   responseFormat: Record<string, unknown>,
+  timeoutMs: number,
 ): Promise<{ ok: true; data: OpenRouterResponse } | { ok: false; status: number; failure: AttemptFailure }> {
   let res: Response;
   try {
@@ -118,8 +124,6 @@ async function callOpenRouter(
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
-        "HTTP-Referer": "https://github.com/krisnafirdaus/night-shift-handover",
-        "X-Title": "Night-Shift Handover",
       },
       body: JSON.stringify({
         model,
@@ -131,16 +135,15 @@ async function callOpenRouter(
         ],
         response_format: responseFormat,
       }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
-    if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
-      return { ok: false, status: 0, failure: { code: "model_timeout", cause: err } };
-    }
+    if (timedOut(err)) return { ok: false, status: 0, failure: { code: "model_timeout", cause: err } };
     return { ok: false, status: 0, failure: { code: "model_call_failed", cause: err } };
   }
 
-  if (res.status === 401 || res.status === 403) {
+  // Only 401 means the key is bad. A 403 can be one model refusing the input, so the next one still gets a try.
+  if (res.status === 401) {
     throw new GenerationError("model_auth");
   }
   if (res.status === 429) {
@@ -155,7 +158,8 @@ async function callOpenRouter(
     const data = (await res.json()) as OpenRouterResponse;
     return { ok: true, data };
   } catch (err) {
-    return { ok: false, status: res.status, failure: { code: "model_invalid_output", cause: err } };
+    if (timedOut(err)) return { ok: false, status: 0, failure: { code: "model_timeout", cause: err } };
+    return { ok: false, status: res.status, failure: { code: "model_invalid_output", cause: new Error("The response body was not JSON") } };
   }
 }
 
@@ -177,17 +181,21 @@ async function request<T>(
   let lastCode = "model_call_failed";
   let lastCause: unknown;
 
+  const deadline = started + (options?.budgetMs ?? DEFAULT_BUDGET_MS);
+  const timeLeft = () => Math.min(REQUEST_TIMEOUT_MS, deadline - Date.now());
+
   for (const model of models) {
+    if (timeLeft() <= 0) break;
     let attempt = await callOpenRouter(fetchFn, endpoint, apiKey, model, system, user, {
       type: "json_schema",
       json_schema: { name: "response", strict: true, schema: jsonSchema },
-    });
+    }, timeLeft());
 
-    if (!attempt.ok && attempt.status === 400) {
+    if (!attempt.ok && attempt.status === 400 && timeLeft() > 0) {
       const schemaSystem = `${system}\n\nReturn ONLY a valid JSON object matching this JSON Schema:\n${JSON.stringify(jsonSchema)}`;
       attempt = await callOpenRouter(fetchFn, endpoint, apiKey, model, schemaSystem, user, {
         type: "json_object",
-      });
+      }, timeLeft());
     }
 
     if (!attempt.ok) {
@@ -213,9 +221,10 @@ async function request<T>(
     let parsed: unknown;
     try {
       parsed = parseJsonObject(text);
-    } catch (err) {
+    } catch {
+      // The parser's own message quotes the text, which can hold guest names, and this cause is logged.
       lastCode = "model_invalid_output";
-      lastCause = err;
+      lastCause = new Error(`Model ${model} did not return valid JSON`);
       continue;
     }
 

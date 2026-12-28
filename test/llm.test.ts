@@ -35,7 +35,7 @@ describe("llm generate()", () => {
     }
   });
 
-  it("parses valid JSON schema output and sends OpenRouter headers and strict schema", async () => {
+  it("parses valid JSON schema output and sends the key and a strict schema", async () => {
     let capturedUrl = "";
     let capturedInit: RequestInit | undefined;
 
@@ -56,7 +56,6 @@ describe("llm generate()", () => {
     expect(capturedUrl).toBe("https://openrouter.ai/api/v1/chat/completions");
     const headers = capturedInit?.headers as Record<string, string>;
     expect(headers.Authorization).toBe("Bearer test-openrouter-key");
-    expect(headers["X-Title"]).toBe("Night-Shift Handover");
 
     const body = JSON.parse(String(capturedInit?.body));
     expect(body.model).toBe("z-ai/glm-5.3:free");

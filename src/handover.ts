@@ -1,4 +1,4 @@
-import { applyWording, type Word } from "./compose.ts";
+import { applyWording, reworded, type Word } from "./compose.ts";
 import { eventToEntry, type Entry } from "./entries.ts";
 import { verifyNotes, type ProseNote } from "./prose.ts";
 import type { HandoverRequest, HandoverResponse, HotelEvent } from "./schema.ts";
@@ -67,9 +67,9 @@ export async function buildHandover(input: HandoverRequest, deps?: Partial<Deps>
 
   const threads = buildThreads(known, morningDate, window, tz);
   let worded = applyWording(threads, []);
-  if (deps?.word && threads.length) {
+  if (deps?.word && reworded(threads).length) {
     try {
-      worded = applyWording(threads, await deps.word(threads));
+      worded = applyWording(threads, await deps.word(reworded(threads)));
       const fallbacks = worded.filter((w) => w.fallback).map((w) => ({ item: w.id, reason: w.fallback }));
       log(fallbacks.length ? "warn" : "info", "wording.checked", { items: threads.length, fallbacks });
     } catch (err) {

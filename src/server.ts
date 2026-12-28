@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import rateLimit from "@fastify/rate-limit";
@@ -23,6 +24,13 @@ function loadSample() {
   return { hotel, events, proseText, mornings: days };
 }
 
+/** Allows only the page's own script and style, by hash, and no other origin. */
+function contentSecurityPolicy() {
+  const html = readFileSync(path("../public/index.html"), "utf8");
+  const hash = (tag: string) => `'sha256-${createHash("sha256").update(html.split(`<${tag}>`)[1]!.split(`</${tag}>`)[0]!).digest("base64")}'`;
+  return `default-src 'none'; script-src ${hash("script")}; style-src ${hash("style")}; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+}
+
 const usage = (g: Generated<unknown> & { cached: boolean }) => ({ model: g.model, cached: g.cached, durationMs: g.durationMs, inputTokens: g.inputTokens, outputTokens: g.outputTokens });
 
 const modelDeps = (log: Log): Pick<Deps, "extract" | "word"> => ({
@@ -41,6 +49,8 @@ const modelDeps = (log: Log): Pick<Deps, "extract" | "word"> => ({
 export function buildServer(options: { logger?: FastifyServerOptions["logger"]; deps?: Pick<Deps, "extract" | "word"> } = {}) {
   const app = Fastify({ logger: options.logger ?? true, bodyLimit: 512 * 1024, trustProxy: (_address, hop) => hop < 1 });
   const sample = loadSample();
+  const headers = { "content-security-policy": contentSecurityPolicy(), "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
+  app.addHook("onRequest", async (_req, reply) => void reply.headers(headers));
 
   app.setErrorHandler((err: FastifyError, req, reply) => {
     const status = err.statusCode && err.statusCode < 500 ? err.statusCode : 500;
