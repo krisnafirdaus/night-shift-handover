@@ -3,7 +3,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY src ./src
-COPY public ./public
+COPY web ./web
 COPY data ./data
 ENV NODE_ENV=production
 EXPOSE 3000

@@ -81,6 +81,6 @@ Logs are JSON lines. Filter by `hotelId` and `morningDate`, then follow one `req
 
 Guest names and log text are never logged.
 
-The typeface is Atkinson Hyperlegible Next, under the [SIL Open Font License](public/fonts/OFL.txt).
+The typeface is Atkinson Hyperlegible Next, under the [SIL Open Font License](web/fonts/OFL.txt).
 
 Decisions and known limits are in [DECISIONS.md](DECISIONS.md).

@@ -26,7 +26,7 @@ function loadSample() {
 
 /** Allows only the page's own script and style, by hash, and no other origin. */
 function contentSecurityPolicy() {
-  const html = readFileSync(path("../public/index.html"), "utf8");
+  const html = readFileSync(path("../web/index.html"), "utf8");
   const hash = (tag: string) => `'sha256-${createHash("sha256").update(html.split(`<${tag}>`)[1]!.split(`</${tag}>`)[0]!).digest("base64")}'`;
   return `default-src 'none'; script-src ${hash("script")}; style-src ${hash("style")}; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 }
@@ -59,7 +59,7 @@ export function buildServer(options: { logger?: FastifyServerOptions["logger"]; 
     return reply.code(status).send({ error: { code, message: status === 500 ? "The handover could not be generated." : err.message } });
   });
 
-  app.register(serveStatic, { root: path("../public") });
+  app.register(serveStatic, { root: path("../web") });
   app.get("/health", async () => ({ ok: true }));
   app.get("/sample", async () => sample);
 
@@ -88,6 +88,7 @@ export function buildServer(options: { logger?: FastifyServerOptions["logger"]; 
   return app;
 }
 
-if (import.meta.main) {
+// Vercel imports this file instead of running it.
+if (import.meta.main || process.env.VERCEL) {
   await buildServer().listen({ port: Number(process.env.PORT ?? 3000), host: "0.0.0.0" });
 }

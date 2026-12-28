@@ -1,6 +1,6 @@
 # Night-shift handover
 
-`POST /handover` turns structured front-desk events and a free-text night log into an action-first handover. `public/index.html` is the browser view on the same endpoint.
+`POST /handover` turns structured front-desk events and a free-text night log into an action-first handover. `web/index.html` is the browser view on the same endpoint.
 
 ## Commands
 
