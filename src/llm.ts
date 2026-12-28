@@ -39,7 +39,7 @@ async function request<T>(schema: z.ZodType<T>, system: string, user: string): P
     if (err instanceof Anthropic.AuthenticationError) throw new GenerationError("model_auth", { cause: err });
     if (err instanceof Anthropic.RateLimitError) throw new GenerationError("model_rate_limited", { cause: err });
     if (err instanceof Anthropic.APIError) throw new GenerationError(`model_http_${err.status ?? "connection"}`, { cause: err });
-    throw new GenerationError("model_unusable_output", { cause: err });
+    throw new GenerationError("model_call_failed", { cause: err });
   }
 }
 

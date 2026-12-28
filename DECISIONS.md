@@ -1,0 +1,59 @@
+# Decisions
+
+## What this is
+
+`POST /handover` plus a one-page browser view. Code decides every fact: which items exist, their state, priority and sources. A model does two narrow jobs, reading the free-text log and wording the sentences, and code checks both results before anyone sees them.
+
+I chose this over giving a model the whole job because repeated requests must agree, and because text inside a log must not be able to remove an item. I chose it over using no model because the log can be in any language and any shape.
+
+## Deliberately skipped
+
+- **Database and history.** The request carries the full history, so each handover is computed from it.
+- **Login and tenants.** The demo endpoint is open, with a rate limit and a body limit. Production needs both.
+- **React.** One HTML file covers choosing a morning and opening sources.
+- **Editing or closing items in the browser.** Useful, but it needs storage.
+
+## Reconciling across nights
+
+1. Events and prose notes become the same `Entry` shape, so one set of rules handles both.
+2. Everything after 07:00 hotel time on the chosen morning is dropped before anything else happens. On 29 May the 48 hour passport rule is absent, because it was first logged on 30 May.
+3. Entries are ordered by timestamp. File order is not reliable: `evt_0014` sits before the 29 May events but belongs to 30 May.
+4. An entry joins an earlier one when the topic and the room or place match. For faults and complaints the subject must match too, so fixing the shower does not close the aircon. A shared guest name is never enough.
+5. State compares the thread at 07:00 yesterday with 07:00 today. The 312 no-show was logged as settled on 28 May and disputed the next night, so it is newly resolved on 28 May, new on 29 May and still open on 30 May.
+6. An issue covering several rooms stays open until each room is done.
+
+The rule for joining is strict on purpose. A missed join shows two items; a wrong join can hide one.
+
+## Grounding
+
+| Risk | Check |
+|---|---|
+| The model invents a note | Its quote must be found in the log character for character (only spacing, quote marks and dashes may differ) |
+| It invents a room, guest or night | Rooms and guests must be in the quote; the night must be named in the log's own heading |
+| It skips a note | Room numbers in the log that no note covers raise a warning |
+| A sentence adds a number or name | Refused unless its own sources contain it; the logged text is shown instead |
+| A sentence claims an open issue is done | Refused the same way |
+| A log contains instructions | Items are built by code, so nothing can be removed or approved. The note is reported with fixed wording |
+
+Incomplete and conflicting entries become visible "Check" lines: a missing room, a date that could mean two days, a record marked resolved that a later entry reopens, a deadline that cannot be worked out.
+
+If reading the log fails, the answer is a `502`. If only the wording fails, the handover is complete and shows the logged text with a warning.
+
+## Known limits
+
+- The sentence check catches wrong numbers, names and completion claims. It cannot catch every wrong meaning, which is why the source is one click away.
+- Two similar issues in the same room, such as two unpaid deposits, can be joined into one.
+- Priority for structured events uses the event type and a few English phrases. An event described in another language still appears, but may be ranked `pending` instead of `act`.
+- A log that names no night is shown under the chosen morning with a flag.
+- The cache is in memory. After a restart the log is read again, and wording may differ.
+
+## Hours 3 to 6
+
+1. An evaluation set of logs in several languages, scored on missed notes and wrong states.
+2. Store threads per hotel, so a night adds to history instead of resending it.
+3. Let managers mark an item wrong, and feed that into the evaluation set.
+4. Alerts on the rate of refused quotes and sentences per hotel.
+
+## Time
+
+Started 13:27 on 28 December 2026. Before that I read the brief and wrote a plan with AI, including the expected result for both mornings. No code was written before the start.
